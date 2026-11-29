@@ -15,6 +15,7 @@ import '../widgets/common_widgets.dart';
 import '../widgets/double_back_exit_scope.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/password_reset_sheet.dart';
+import '../widgets/payment_verification_widgets.dart';
 import '../utils/app_haptics.dart';
 import 'library_details_screen.dart';
 
@@ -59,6 +60,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   Map<String, dynamic>? _activeLibraryData;
   bool _hasActiveMembership = false;
   int _unreadNotifications = 0;
+  Map<String, dynamic>? _enrolledOwnerPaymentProfile;
+  List<Map<String, dynamic>> _studentPaymentRequests = [];
 
   @override
   void initState() {
@@ -83,6 +86,26 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
 
   void _onInboxRefreshTick() {
     _loadUnreadNotificationsCount();
+    _loadStudentPaymentData();
+    _loadStudentRequestsAndBookings();
+  }
+
+  Future<void> _loadStudentPaymentData() async {
+    try {
+      final profRes = await ApiService.getStudentLibraryPaymentProfile();
+      final reqRes = await ApiService.getStudentPaymentRequests();
+      if (!mounted) return;
+      setState(() {
+        if (profRes.success && profRes.data != null) {
+          _enrolledOwnerPaymentProfile = profRes.data;
+        } else if (profRes.code == 'NO_ACTIVE_MEMBERSHIP') {
+          _enrolledOwnerPaymentProfile = null;
+        }
+        if (reqRes.success && reqRes.data != null) {
+          _studentPaymentRequests = reqRes.data!;
+        }
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadUnreadNotificationsCount() async {
@@ -160,12 +183,14 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
             final seat = mem['seatLabel'] ?? 'Desk';
             _activeLibrary = '${lib['name'] ?? "Study Hub"} ($seat)';
           });
+          _loadStudentPaymentData();
         } else {
           setState(() {
             _hasActiveMembership = false;
             _activeMembershipData = null;
             _activeLibraryData = null;
             _activeLibrary = 'Not enrolled';
+            _enrolledOwnerPaymentProfile = null;
           });
         }
       }
@@ -1920,6 +1945,21 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        StudentOwnerPaymentCard(
+          ownerPaymentProfile: _enrolledOwnerPaymentProfile,
+          paymentRequests: _studentPaymentRequests,
+          defaultAmount: monthlyFeeNum,
+          onOpenSubmitPayment: () => showStudentSubmitPaymentModal(
+            context,
+            defaultAmount: monthlyFeeNum,
+            onSubmitted: () {
+              _loadStudentPaymentData();
+              _loadUnreadNotificationsCount();
+              _showToast('Payment Request Sent', 'Waiting for owner confirmation.');
+            },
+          ),
+        ),
       ],
     );
   }
@@ -3372,6 +3412,21 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                         ),
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                StudentOwnerPaymentCard(
+                  ownerPaymentProfile: _enrolledOwnerPaymentProfile,
+                  paymentRequests: _studentPaymentRequests,
+                  defaultAmount: (_activeMembershipData?['monthlyFee'] as num?) ?? 0,
+                  onOpenSubmitPayment: () => showStudentSubmitPaymentModal(
+                    context,
+                    defaultAmount: (_activeMembershipData?['monthlyFee'] as num?) ?? 0,
+                    onSubmitted: () {
+                      _loadStudentPaymentData();
+                      _loadUnreadNotificationsCount();
+                      _showToast('Payment Request Sent', 'Waiting for owner confirmation.');
+                    },
                   ),
                 ),
               ] else if (_pendingAdmissionRequests.isEmpty) ...[

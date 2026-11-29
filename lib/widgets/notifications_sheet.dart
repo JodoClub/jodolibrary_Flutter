@@ -475,6 +475,18 @@ class _NotificationsDialogState extends State<_NotificationsDialog> {
           AppColors.emerald50,
           AppColors.emerald600,
         );
+      case 'PAYMENT_REQUEST':
+        return const _NotifStyle(
+          Icons.qr_code_scanner_rounded,
+          AppColors.indigo50,
+          AppColors.indigo600,
+        );
+      case 'PAYMENT_REJECTED':
+        return const _NotifStyle(
+          Icons.error_outline_rounded,
+          AppColors.rose50,
+          AppColors.rose600,
+        );
       case 'FEE_REMINDER':
       case 'SYSTEM_ALERT':
         return const _NotifStyle(

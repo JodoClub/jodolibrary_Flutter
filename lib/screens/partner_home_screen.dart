@@ -18,6 +18,7 @@ import '../utils/app_haptics.dart';
 import '../widgets/double_back_exit_scope.dart';
 import '../widgets/custom_button.dart';
 import '../widgets/notifications_sheet.dart';
+import '../widgets/payment_verification_widgets.dart';
 import '../widgets/qr_code_widget.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/password_reset_sheet.dart';
@@ -57,6 +58,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
 
   void _onInboxRefreshTick() {
     _loadUnreadNotificationsCount();
+    _loadPaymentRequests();
   }
 
   Future<void> _loadUnreadNotificationsCount() async {
@@ -113,6 +115,10 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
   bool _loadingCollections = false;
   String _memberValidityFilter = 'all'; // 'all', 'due_soon', 'active'
   int _feeCollectionTab = 0; // 0: All, 1: Active Members, 2: Removed Members
+  Map<String, dynamic>? _ownerPaymentProfile;
+  bool _loadingPaymentProfile = false;
+  List<Map<String, dynamic>> _ownerPaymentRequests = [];
+  bool _loadingPaymentRequests = false;
 
   @override
   void initState() {
@@ -123,6 +129,8 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     _loadCollectionsData();
     _loadFloorMapData();
     _loadUnreadNotificationsCount();
+    _loadPaymentProfile();
+    _loadPaymentRequests();
   }
 
   Future<void> _refreshAllData() async {
@@ -132,7 +140,71 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
       _loadCollectionsData(),
       _loadFloorMapData(),
       _loadUnreadNotificationsCount(),
+      _loadPaymentProfile(),
+      _loadPaymentRequests(),
     ]);
+  }
+
+  Future<void> _loadPaymentProfile() async {
+    if (!mounted) return;
+    setState(() => _loadingPaymentProfile = true);
+    final res = await ApiService.getOwnerPaymentProfile();
+    if (!mounted) return;
+    setState(() {
+      _loadingPaymentProfile = false;
+      if (res.success && res.data != null) {
+        _ownerPaymentProfile = res.data;
+      }
+    });
+  }
+
+  Future<void> _loadPaymentRequests() async {
+    if (!mounted) return;
+    setState(() => _loadingPaymentRequests = true);
+    final res = await ApiService.getOwnerPaymentRequests(status: 'ALL');
+    if (!mounted) return;
+    setState(() {
+      _loadingPaymentRequests = false;
+      if (res.success && res.data != null) {
+        _ownerPaymentRequests = res.data!;
+      }
+    });
+  }
+
+  Future<void> _approvePaymentRequest(String requestId) async {
+    final res = await ApiService.approveOwnerPaymentRequest(requestId);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res.message ?? (res.success ? 'Payment approved & added to Fee Collections' : 'Failed to approve')),
+        backgroundColor: res.success ? AppColors.emerald600 : AppColors.rose600,
+      ),
+    );
+    if (res.success) {
+      await Future.wait([
+        _loadPaymentRequests(),
+        _loadCollectionsData(),
+        _loadMembersData(),
+        _loadUnreadNotificationsCount(),
+      ]);
+    }
+  }
+
+  Future<void> _rejectPaymentRequest(String requestId, String? reason) async {
+    final res = await ApiService.rejectOwnerPaymentRequest(requestId, reason: reason);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res.message ?? (res.success ? 'Payment request rejected' : 'Failed to reject')),
+        backgroundColor: res.success ? AppColors.orange600 : AppColors.rose600,
+      ),
+    );
+    if (res.success) {
+      await Future.wait([
+        _loadPaymentRequests(),
+        _loadUnreadNotificationsCount(),
+      ]);
+    }
   }
 
   Future<void> _loadCollectionsData() async {
@@ -838,6 +910,16 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                         ],
                       ),
                       const SizedBox(height: 18),
+
+                      OwnerPendingPaymentRequestsCard(
+                        requests: _ownerPaymentRequests,
+                        loading: _loadingPaymentRequests,
+                        onApprove: _approvePaymentRequest,
+                        onReject: _rejectPaymentRequest,
+                        onRefresh: _loadPaymentRequests,
+                      ),
+                      if (_ownerPaymentRequests.any((r) => r['status'] == 'PENDING'))
+                        const SizedBox(height: 18),
 
                       // Live Seat Occupancy Bar Card
                       Container(
@@ -3413,6 +3495,29 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
             children: [
               _buildUnifiedLibrarySection(),
               const SizedBox(height: 14),
+
+              OwnerPaymentProfileCard(
+                paymentProfile: _ownerPaymentProfile,
+                loading: _loadingPaymentProfile,
+                onConfigureTap: () => showOwnerPaymentProfileModal(
+                  context,
+                  initialProfile: _ownerPaymentProfile,
+                  defaultPayeeName: _ownerName.trim().isNotEmpty ? _ownerName.trim() : _libraryName,
+                  onSaved: _loadPaymentProfile,
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              if (_ownerPaymentRequests.any((r) => r['status'] == 'PENDING')) ...[
+                OwnerPendingPaymentRequestsCard(
+                  requests: _ownerPaymentRequests,
+                  loading: _loadingPaymentRequests,
+                  onApprove: _approvePaymentRequest,
+                  onReject: _rejectPaymentRequest,
+                  onRefresh: _loadPaymentRequests,
+                ),
+                const SizedBox(height: 14),
+              ],
 
               _buildFeeCollectionsSection(),
               const SizedBox(height: 14),

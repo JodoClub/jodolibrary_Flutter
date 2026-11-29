@@ -1452,10 +1452,17 @@ class ApiService {
   }
 
   /// Upload photo for library via camera or gallery
-  static Future<ApiResponse<String>> uploadLibraryPhoto(File imageFile) async {
+  static Future<ApiResponse<String>> uploadLibraryPhoto(File imageFile) =>
+      _uploadImageFile('/owner/library/photos/upload', imageFile);
+
+  /// Upload owner's custom UPI payment QR code image
+  static Future<ApiResponse<String>> uploadOwnerPaymentQr(File imageFile) =>
+      _uploadImageFile('/owner/payment-profile/qr-upload', imageFile);
+
+  static Future<ApiResponse<String>> _uploadImageFile(String endpointPath, File imageFile) async {
     try {
       final token = await AuthStorage.getToken();
-      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/library/photos/upload');
+      final uri = Uri.parse('${ApiConfig.baseUrl}$endpointPath');
       final fileSize = await imageFile.length();
       if (fileSize > maxUploadBytes) {
         return ApiResponse(success: false, message: 'Photo is too large. Please choose an image under 8 MB.');
@@ -1841,6 +1848,183 @@ class ApiService {
         msg = json['message']?.toString() ?? msg;
       } catch (_) {}
       return ApiResponse(success: false, message: msg);
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Fetch owner UPI ID & QR payment profile
+  static Future<ApiResponse<Map<String, dynamic>>> getOwnerPaymentProfile() async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/payment-profile');
+      final response = await _client.get(uri, headers: _buildHeaders(token: token)).timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        return ApiResponse(success: true, data: json['data'] as Map<String, dynamic>? ?? json);
+      }
+      return ApiResponse(success: false, message: json['message']?.toString() ?? 'Failed to load payment profile');
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Save owner UPI ID, payee name, and uploaded QR image URL
+  static Future<ApiResponse<Map<String, dynamic>>> updateOwnerPaymentProfile({
+    String? upiId,
+    String? payeeName,
+    String? customQrImageUrl,
+  }) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/payment-profile');
+      final response = await _client
+          .put(
+            uri,
+            headers: _buildHeaders(token: token),
+            body: jsonEncode({
+              'upiId': upiId?.trim() ?? '',
+              if (payeeName != null) 'payeeName': payeeName.trim(),
+              'customQrImageUrl': customQrImageUrl?.trim(),
+            }),
+          )
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        return ApiResponse(
+          success: true,
+          data: json['data'] as Map<String, dynamic>? ?? json,
+          message: 'Payment profile saved successfully',
+        );
+      }
+      return ApiResponse(success: false, message: json['message']?.toString() ?? 'Failed to save payment profile');
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// List student-submitted UPI/Cash payment verification requests for owner
+  static Future<ApiResponse<List<Map<String, dynamic>>>> getOwnerPaymentRequests({String status = 'ALL'}) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/payment-requests?status=$status');
+      final response = await _client.get(uri, headers: _buildHeaders(token: token)).timeout(_timeout);
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        final list = decoded is List
+            ? decoded
+            : (decoded is Map<String, dynamic> ? (decoded['data'] ?? const []) as List : const []);
+        return ApiResponse(success: true, data: list.whereType<Map<String, dynamic>>().toList());
+      }
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      return ApiResponse(success: false, message: json['message']?.toString() ?? 'Failed to load payment requests');
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Approve student payment request -> marks PAID & adds to Fee Collections
+  static Future<ApiResponse<Map<String, dynamic>>> approveOwnerPaymentRequest(String requestId) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/payment-requests/$requestId/approve');
+      final response = await _client.post(uri, headers: _buildHeaders(token: token)).timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        return ApiResponse(success: true, data: json, message: json['message']?.toString());
+      }
+      return ApiResponse(success: false, message: json['message']?.toString() ?? 'Failed to approve payment');
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Reject student payment request -> notifies student to contact or resend
+  static Future<ApiResponse<Map<String, dynamic>>> rejectOwnerPaymentRequest(String requestId, {String? reason}) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/payment-requests/$requestId/reject');
+      final response = await _client
+          .post(
+            uri,
+            headers: _buildHeaders(token: token),
+            body: jsonEncode({
+              if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+            }),
+          )
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        return ApiResponse(success: true, data: json, message: json['message']?.toString());
+      }
+      return ApiResponse(success: false, message: json['message']?.toString() ?? 'Failed to reject payment');
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Get enrolled library owner's UPI ID and uploaded QR code (enrolled students only)
+  static Future<ApiResponse<Map<String, dynamic>>> getStudentLibraryPaymentProfile() async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/student/library-payment-profile');
+      final response = await _client.get(uri, headers: _buildHeaders(token: token)).timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        return ApiResponse(success: true, data: json['data'] as Map<String, dynamic>? ?? json);
+      }
+      return ApiResponse(success: false, code: json['code']?.toString(), message: json['message']?.toString());
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// List student's submitted UPI/Cash payment verification requests
+  static Future<ApiResponse<List<Map<String, dynamic>>>> getStudentPaymentRequests() async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/student/payment-requests');
+      final response = await _client.get(uri, headers: _buildHeaders(token: token)).timeout(_timeout);
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        final list = decoded is List
+            ? decoded
+            : (decoded is Map<String, dynamic> ? (decoded['data'] ?? const []) as List : const []);
+        return ApiResponse(success: true, data: list.whereType<Map<String, dynamic>>().toList());
+      }
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      return ApiResponse(success: false, message: json['message']?.toString() ?? 'Failed to fetch payment requests');
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Submit paid amount via UPI or Cash to enrolled library owner for confirmation
+  static Future<ApiResponse<Map<String, dynamic>>> submitStudentPaymentRequest({
+    required num amount,
+    required String paymentMode, // 'UPI' | 'CASH'
+    String? referenceNote,
+  }) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/student/payment-requests');
+      final response = await _client
+          .post(
+            uri,
+            headers: _buildHeaders(token: token),
+            body: jsonEncode({
+              'amount': amount,
+              'paymentMode': paymentMode,
+              if (referenceNote != null && referenceNote.trim().isNotEmpty)
+                'referenceNote': referenceNote.trim(),
+            }),
+          )
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return ApiResponse(success: true, data: json, message: json['message']?.toString());
+      }
+      return ApiResponse(success: false, message: json['message']?.toString() ?? 'Failed to send payment request');
     } catch (e) {
       return ApiResponse(success: false, message: _formatNetworkError(e));
     }

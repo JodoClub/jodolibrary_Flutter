@@ -5,6 +5,7 @@ import 'package:jodo_library/models/app_models.dart';
 import 'package:jodo_library/screens/mobile_screen.dart';
 import 'package:jodo_library/utils/password_helper.dart';
 import 'package:jodo_library/widgets/notifications_sheet.dart';
+import 'package:jodo_library/widgets/payment_verification_widgets.dart';
 
 void main() {
   testWidgets('App smoke test loads welcome screen', (WidgetTester tester) async {
@@ -83,5 +84,35 @@ void main() {
       ),
     );
     expect(find.text('5'), findsOneWidget);
+  });
+
+  testWidgets('StudentOwnerPaymentCard shows rejected state retry button & owner UPI ID', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StudentOwnerPaymentCard(
+            ownerPaymentProfile: const {
+              'upiId': 'vikash@okaxis',
+              'payeeName': 'Vikash Kumar',
+            },
+            paymentRequests: const [
+              {
+                'id': 'req-1',
+                'amount': 1200,
+                'paymentMode': 'UPI',
+                'status': 'REJECTED',
+                'rejectionReason': 'UTR mismatch',
+              },
+            ],
+            defaultAmount: 1200,
+            onOpenSubmitPayment: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('vikash@okaxis'), findsOneWidget);
+    expect(find.textContaining('Owner rejected your ₹1200 UPI payment'), findsOneWidget);
+    expect(find.text('Send Payment Again (UPI / Cash)'), findsOneWidget);
   });
 }
