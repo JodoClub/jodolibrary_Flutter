@@ -107,7 +107,6 @@ class JodoRootFlow extends StatefulWidget {
 class _JodoRootFlowState extends State<JodoRootFlow> {
   AppScreen _currentScreen = AppScreen.welcome;
   UserRole? _role;
-  String _phone = '9876543210';
 
   List<ActivityItem> _partnerActivities = [];
 
@@ -190,8 +189,6 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
       NotificationService.instance.syncTokenWithBackend();
       final user = meRes.data!['user'] as Map<String, dynamic>?;
       final profile = meRes.data!['profile'] as Map<String, dynamic>?;
-      final phone = user?['phone'] ?? user?['mobile'] ?? await AuthStorage.getPhone();
-
       bool hasProfile = role == UserRole.admin
           ? (profile?['name'] != null && profile!['name'].toString().trim().isNotEmpty)
           : (user?['name'] != null && user!['name'].toString().trim().isNotEmpty);
@@ -199,7 +196,6 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
       if (mounted) {
         setState(() {
           _role = role;
-          if (phone != null) _phone = phone.toString();
           if (hasProfile) {
             _currentScreen = role == UserRole.admin
                 ? AppScreen.partnerHome
@@ -238,13 +234,13 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
     setState(() {
       final newActivity = ActivityItem(
         icon: type == 'check-in' ? 'check' : 'clock',
-        title: 'Aarav Kumar ${type == 'check-in' ? "marked PRESENT (QR Scan)" : "checked out"}',
-        detail: 'Seat #B-14 · Today at $time',
+        title: 'Student ${type == 'check-in' ? "marked PRESENT (QR Scan)" : "checked out"}',
+        detail: 'Today at $time',
         isHighlight: type == 'check-in',
       );
       _partnerActivities = [
         newActivity,
-        ..._partnerActivities.where((a) => !a.title.contains('Aarav Kumar')),
+        ..._partnerActivities.take(9),
       ];
     });
   }

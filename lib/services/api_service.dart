@@ -1708,6 +1708,144 @@ class ApiService {
     }
   }
 
+  /// Get public active plans for a library
+  static Future<ApiResponse<List<Map<String, dynamic>>>> getLibraryPlans(String libraryId) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/libraries/$libraryId/plans');
+      final response = await _client
+          .get(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        final raw = (json['plans'] ?? json['data'] ?? const []) as List<dynamic>;
+        return ApiResponse(
+          success: true,
+          data: raw.whereType<Map<String, dynamic>>().toList(),
+        );
+      }
+      return ApiResponse(
+        success: false,
+        message: json['message']?.toString() ?? 'Failed to fetch plans',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Request or complete student membership renewal
+  static Future<ApiResponse<Map<String, dynamic>>> renewMembership({
+    required String duration, // '1m' | '3m' | '6m'
+    String paymentMethod = 'UPI_QR', // 'UPI_QR' | 'CASH'
+    num? amountPaid,
+    String? idempotencyKey,
+  }) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/student/membership/renew');
+      final headers = _buildHeaders(token: token);
+      if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
+        headers['Idempotency-Key'] = idempotencyKey;
+      }
+      final body = <String, dynamic>{
+        'duration': duration,
+        'paymentMethod': paymentMethod,
+        if (amountPaid != null) 'amountPaid': amountPaid,
+      };
+      final response = await _client
+          .post(uri, headers: headers, body: jsonEncode(body))
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = json['data'] as Map<String, dynamic>? ?? json;
+        return ApiResponse(
+          success: true,
+          data: data,
+          message: json['message']?.toString(),
+        );
+      }
+      return ApiResponse(
+        success: false,
+        code: json['code']?.toString(),
+        message: json['message']?.toString() ?? 'Failed to process renewal',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Fetch student invoices
+  static Future<ApiResponse<List<Map<String, dynamic>>>> getStudentInvoices() async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/student/invoices');
+      final response = await _client
+          .get(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        final list = decoded is List
+            ? decoded
+            : (decoded is Map<String, dynamic> ? (decoded['data'] ?? decoded['invoices'] ?? const []) as List : const []);
+        return ApiResponse(
+          success: true,
+          data: list.whereType<Map<String, dynamic>>().toList(),
+        );
+      }
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      return ApiResponse(
+        success: false,
+        message: json['message']?.toString() ?? 'Failed to fetch invoices',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Fetch single student invoice details including UPI intent link
+  static Future<ApiResponse<Map<String, dynamic>>> getStudentInvoiceDetail(String invoiceId) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/student/invoices/$invoiceId');
+      final response = await _client
+          .get(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        final data = json['data'] as Map<String, dynamic>? ?? json;
+        return ApiResponse(success: true, data: data);
+      }
+      return ApiResponse(
+        success: false,
+        message: json['message']?.toString() ?? 'Failed to fetch invoice details',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Fetch dynamic owner UPI QR PNG bytes for an invoice
+  static Future<ApiResponse<Uint8List>> getInvoiceUpiQrBytes(String invoiceId) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/student/invoices/$invoiceId/upi-qr');
+      final response = await _client
+          .get(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+      if (response.statusCode == 200) {
+        return ApiResponse(success: true, data: response.bodyBytes);
+      }
+      String msg = 'Owner UPI QR is not configured yet';
+      try {
+        final json = jsonDecode(response.body) as Map<String, dynamic>;
+        msg = json['message']?.toString() ?? msg;
+      } catch (_) {}
+      return ApiResponse(success: false, message: msg);
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
   /// Logout from backend session
   static Future<void> logout() async {
     try {

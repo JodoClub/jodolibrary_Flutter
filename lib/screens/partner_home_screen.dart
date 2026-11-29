@@ -83,12 +83,12 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
   }
 
   // Real Owner Profile State
-  String _ownerName = 'Library Owner';
+  String _ownerName = '';
   String? _ownerPhotoUrl;
-  String _libraryName = 'My Study Hub';
-  String _address = 'Boring Road, Patna';
-  String _city = 'Patna';
-  int _totalSeats = 60;
+  String _libraryName = 'Loading library...';
+  String _address = '';
+  String _city = '';
+  int _totalSeats = 0;
   String _ownerPhone = '';
   LibraryBusinessModel? _businessProfile;
 
@@ -551,12 +551,9 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
       }
     }
 
-    // Add any non-dummy dynamic activities passed in
+    // Add dynamic activities passed in
     for (final act in widget.activities) {
-      final t = act.title.toLowerCase();
-      if (!t.contains('ananya') && !t.contains('rahul kumar') && !t.contains('priya singh') && !t.contains('vikram raj')) {
-        list.add(act);
-      }
+      list.add(act);
     }
 
     return list;
@@ -605,7 +602,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                'Hello, ${_getFirstName(_ownerName)} 👋',
+                                'Hello, ${_ownerName.trim().isEmpty ? 'Owner' : _getFirstName(_ownerName)} 👋',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -669,7 +666,15 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                   ),
                                 ),
                                 Text(
-                                  '$_address, $_city · $_totalSeats Desks',
+                                  [
+                                    if (_address.trim().isNotEmpty) _address.trim(),
+                                    if (_city.trim().isNotEmpty) _city.trim(),
+                                  ].join(', ').isNotEmpty
+                                      ? '${[
+                                          if (_address.trim().isNotEmpty) _address.trim(),
+                                          if (_city.trim().isNotEmpty) _city.trim(),
+                                        ].join(', ')} · $_totalSeats Desks'
+                                      : '$_totalSeats Desks',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(color: AppColors.indigo300, fontSize: 10),
@@ -3851,11 +3856,17 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     final amenities = _businessProfile?.amenities ?? const [];
     final hasMaps = _businessProfile?.googleMapsUrl != null &&
         _businessProfile!.googleMapsUrl!.trim().isNotEmpty;
-    final timing = _businessProfile?.timing ?? '24 Hours Open (24×7)';
-    final days = _businessProfile?.operatingDays ?? 'Mon - Sun (All 7 Days Open)';
-    final phone = _businessProfile?.contactPhone ?? (_ownerPhone.isNotEmpty ? _ownerPhone : '+91 98765 43210');
+    final timing = (_businessProfile?.timing.trim().isNotEmpty ?? false)
+        ? _businessProfile!.timing
+        : 'Not set';
+    final days = (_businessProfile?.operatingDays.trim().isNotEmpty ?? false)
+        ? _businessProfile!.operatingDays
+        : 'Not set';
+    final phone = (_businessProfile?.contactPhone?.trim().isNotEmpty ?? false)
+        ? _businessProfile!.contactPhone!
+        : _ownerPhone;
     final whatsapp = _businessProfile?.whatsappNumber ?? (_ownerPhone.isNotEmpty ? _ownerPhone : null);
-    final price = _businessProfile?.monthlyPrice ?? 1499.0;
+    final price = _businessProfile?.monthlyPrice ?? 0.0;
     final branch = _businessProfile?.branchName;
 
     // Top facilities from catalog matching active amenities or defaults
@@ -4794,7 +4805,9 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                     ],
 
                     Text(
-                      _businessProfile?.displayName ?? 'Study Hub Library',
+                      (_businessProfile?.displayName.trim().isNotEmpty ?? false)
+                          ? _businessProfile!.displayName
+                          : _libraryName,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 14,
@@ -6317,7 +6330,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
   Future<void> _sendWhatsAppReminder(MemberInfo m) async {
     final cleanPhone = m.phone.replaceAll(RegExp(r'\D'), '');
     final phoneWithCode = cleanPhone.length == 10 ? '91$cleanPhone' : cleanPhone;
-    final fee = m.monthlyFee?.toInt() ?? 499;
+    final fee = m.monthlyFee?.toInt() ?? 0;
     final validDate = m.validTill ?? 'soon';
     final msg =
         'Hello ${m.name},\nYour library membership at $_libraryName (${m.seat}) is due for renewal on $validDate.\nPlease pay your monthly fee of ₹$fee to continue your seat without interruption.\n\nThank you,\n$_libraryName';
@@ -6972,7 +6985,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
 
   void _openCollectDueModal(MemberInfo m) {
     if (m.studentId == null) return;
-    final originalAmount = m.monthlyFee ?? 499;
+    final originalAmount = m.monthlyFee ?? 0;
     final amountController = TextEditingController(text: originalAmount.toInt().toString());
     final remarksController = TextEditingController();
     DateTime selectedDate = DateTime.now();

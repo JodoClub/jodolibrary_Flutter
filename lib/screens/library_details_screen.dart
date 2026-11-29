@@ -84,30 +84,12 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
     if (widget.initialData != null) {
       _library = widget.initialData!;
     } else {
-      _library = const LibraryBusinessModel(
-        id: 'default',
-        name: 'Achievers Study Hub',
-        branchName: 'Main Branch',
-        address: 'Boring Road, Patna, Bihar',
-        area: 'Boring Road',
-        city: 'Patna',
-        totalSeats: 60,
-        rating: 4.9,
-        monthlyPrice: 1499,
-        timing: '24 Hours Open (24×7)',
-        operatingDays: 'Mon - Sun (All 7 Days Open)',
-        contactPhone: '+91 98765 43210',
-        contactEmail: 'contact@achieversstudyhub.com',
-        websiteUrl: 'https://24sevenlibrary.in',
-        whatsappNumber: '+919876543210',
-        googleMapsUrl: 'https://maps.google.com/?q=25.6127,85.1296',
-        amenities: [
-          'wifi', 'ac', 'ro_water', 'power_backup', 'lockers', 'ergonomic_chairs',
-          'charging_points', 'cctv', 'biometric', 'open_24_7', 'silent_zone',
-          'dining_area', 'newspapers', 'book_bank', 'washrooms', 'two_wheeler_parking',
-          'four_wheeler_parking', 'discussion_room', 'tea_coffee', 'reserved_desk',
-          'fire_safety', 'printing', 'phone_booth', 'girls_section'
-        ],
+      _library = LibraryBusinessModel(
+        id: widget.libraryId ?? '',
+        name: '',
+        address: '',
+        city: '',
+        totalSeats: 0,
       );
     }
 
@@ -888,28 +870,29 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: AppColors.indigo950,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
-                    const SizedBox(width: 4),
-                    Text(
-                      _library.rating.toStringAsFixed(1),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 13,
+              if (_library.rating > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.indigo950,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
+                      const SizedBox(width: 4),
+                      Text(
+                        _library.rating.toStringAsFixed(1),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 13,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -925,18 +908,20 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                 bgColor: AppColors.emerald50,
                 textColor: AppColors.emerald600,
               ),
-              _buildBadge(
-                icon: Icons.access_time_filled_rounded,
-                text: _library.timing,
-                bgColor: AppColors.primaryLight,
-                textColor: AppColors.primary,
-              ),
-              _buildBadge(
-                icon: Icons.event_available_rounded,
-                text: _library.operatingDays,
-                bgColor: AppColors.slate100,
-                textColor: AppColors.slate700,
-              ),
+              if (_library.timing.trim().isNotEmpty)
+                _buildBadge(
+                  icon: Icons.access_time_filled_rounded,
+                  text: _library.timing,
+                  bgColor: AppColors.primaryLight,
+                  textColor: AppColors.primary,
+                ),
+              if (_library.operatingDays.trim().isNotEmpty)
+                _buildBadge(
+                  icon: Icons.event_available_rounded,
+                  text: _library.operatingDays,
+                  bgColor: AppColors.slate100,
+                  textColor: AppColors.slate700,
+                ),
             ],
           ),
         ],
@@ -1722,7 +1707,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
               Expanded(
                 child: _buildInfoTile(
                   title: 'Monthly Fee',
-                  subtitle: '₹${_library.monthlyPrice.toInt()} / mo',
+                  subtitle: _library.monthlyPrice > 0 ? '₹${_library.monthlyPrice.toInt()} / mo' : 'Ask Owner',
                   icon: Icons.payments_rounded,
                 ),
               ),

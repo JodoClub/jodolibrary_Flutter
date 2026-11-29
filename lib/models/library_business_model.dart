@@ -35,12 +35,12 @@ class LibraryBusinessModel {
     this.area,
     required this.city,
     required this.totalSeats,
-    this.rating = 4.9,
-    this.monthlyPrice = 1499.0,
+    this.rating = 0.0,
+    this.monthlyPrice = 0.0,
     this.photos = const [],
     this.googleMapsUrl,
-    this.timing = '24 Hours Open (24×7)',
-    this.operatingDays = 'Mon - Sun (All 7 Days Open)',
+    this.timing = '',
+    this.operatingDays = '',
     this.contactPhone,
     this.contactEmail,
     this.websiteUrl,
@@ -161,30 +161,30 @@ class LibraryBusinessModel {
 
     final double price = (map['monthlyPrice'] is num)
         ? (map['monthlyPrice'] as num).toDouble()
-        : double.tryParse(map['monthlyPrice']?.toString() ?? '') ?? 1499.0;
+        : double.tryParse(map['monthlyPrice']?.toString() ?? '') ?? 0.0;
 
     final double rat = (map['rating'] is num)
         ? (map['rating'] as num).toDouble()
-        : double.tryParse(map['rating']?.toString() ?? '') ?? 4.9;
+        : double.tryParse(map['rating']?.toString() ?? '') ?? 0.0;
 
     final int seats = (map['totalSeats'] is int)
         ? map['totalSeats'] as int
-        : int.tryParse(map['totalSeats']?.toString() ?? '') ?? 60;
+        : int.tryParse(map['totalSeats']?.toString() ?? '') ?? 0;
 
     return LibraryBusinessModel(
       id: map['id']?.toString() ?? '',
-      name: map['name']?.toString() ?? 'Study Hub Library',
+      name: map['name']?.toString() ?? '',
       branchName: map['branchName']?.toString(),
-      address: map['address']?.toString() ?? 'Boring Road, Patna',
-      area: map['area']?.toString() ?? 'Boring Road',
-      city: map['city']?.toString() ?? 'Patna',
+      address: map['address']?.toString() ?? '',
+      area: map['area']?.toString(),
+      city: map['city']?.toString() ?? '',
       totalSeats: seats,
       rating: rat,
       monthlyPrice: price,
       photos: photosList,
       googleMapsUrl: map['googleMapsUrl']?.toString() ?? map['mapsUrl']?.toString(),
-      timing: map['timing']?.toString() ?? '24 Hours Open (24×7)',
-      operatingDays: map['operatingDays']?.toString() ?? 'Mon - Sun (All 7 Days Open)',
+      timing: map['timing']?.toString() ?? '',
+      operatingDays: map['operatingDays']?.toString() ?? '',
       contactPhone: map['contactPhone']?.toString() ?? map['phone']?.toString(),
       contactEmail: map['contactEmail']?.toString() ?? map['email']?.toString(),
       websiteUrl: map['websiteUrl']?.toString(),

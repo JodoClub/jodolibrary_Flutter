@@ -41,9 +41,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   String _studentName = 'Student Member';
   String _studentPhone = '';
   String? _studentPhotoUrl;
-  String _examCategory = 'UPSC / Civil Services';
+  String _examCategory = '';
   String _emergencyContact = '';
-  String _gender = 'Other';
+  String _gender = '';
   String _studentCode = '';
   String _activeLibrary = 'Not enrolled';
   LibraryBusinessModel? _activeLibraryModel;
@@ -376,13 +376,13 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   }
 
   // Interactive attendance state
-  bool _isCheckedIn = true;
-  String _checkInTime = '08:15 AM';
-  int _selectedCalendarDay = 20;
+  bool _isCheckedIn = false;
+  String _checkInTime = '';
+  int _selectedCalendarDay = DateTime.now().day;
 
   // Plan State
-  int _planDaysLeft = 5;
-  String _planValidityDate = '25/10/2026';
+  int _planDaysLeft = 0;
+  String _planValidityDate = '';
   String _selectedPlanDuration = '1m';
 
   // Analytics
@@ -572,21 +572,25 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
     );
   }
 
-  void _handleRenewPlan() {
-    setState(() {
-      if (_selectedPlanDuration == '1m') {
-        _planDaysLeft = 35;
-        _planValidityDate = '25/11/2026';
-      } else if (_selectedPlanDuration == '3m') {
-        _planDaysLeft = 95;
-        _planValidityDate = '25/01/2027';
-      } else {
-        _planDaysLeft = 185;
-        _planValidityDate = '25/04/2027';
-      }
-    });
-    Navigator.of(context).pop();
-    _showToast('Plan Renewed Successfully! 🎉', 'Membership extended to $_planValidityDate');
+  Future<Map<String, dynamic>?> _submitRealPlanRenewal({
+    required String duration,
+    required String paymentMethod,
+  }) async {
+    final res = await ApiService.renewMembership(
+      duration: duration,
+      paymentMethod: paymentMethod,
+      idempotencyKey: 'renew-${DateTime.now().millisecondsSinceEpoch}',
+    );
+    if (!mounted) return null;
+    if (res.success && res.data != null) {
+      await Future.wait([
+        _loadStudentRequestsAndBookings(),
+        _loadUnreadNotificationsCount(),
+      ]);
+      return res.data!;
+    }
+    _showToast('Renewal Failed', res.message ?? 'Could not process plan renewal');
+    return null;
   }
 
   // Real Attendance Log State
@@ -1125,7 +1129,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                   Text(
                                     _activeLibraryModel?.displayName ??
                                         (_hasActiveMembership
-                                            ? (_activeLibraryData?['name']?.toString() ?? 'Study Hub Library')
+                                            ? (_activeLibraryData?['name']?.toString() ?? _activeLibrary)
                                             : 'No Active Membership'),
                                     style: const TextStyle(
                                       color: Colors.white,
@@ -1137,8 +1141,17 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                   ),
                                   Text(
                                     _activeLibraryModel != null
-                                        ? '${_activeLibraryModel!.area ?? _activeLibraryModel!.city} · ${_activeLibraryModel!.timing}'
-                                        : (_hasActiveMembership ? 'Patna · 24×7 Open' : 'Tap to explore & find a study hub'),
+                                        ? [
+                                            if ((_activeLibraryModel!.area ?? '').trim().isNotEmpty)
+                                              _activeLibraryModel!.area!.trim()
+                                            else if (_activeLibraryModel!.city.trim().isNotEmpty)
+                                              _activeLibraryModel!.city.trim(),
+                                            if (_activeLibraryModel!.timing.trim().isNotEmpty)
+                                              _activeLibraryModel!.timing.trim(),
+                                          ].join(' · ')
+                                        : (_hasActiveMembership
+                                            ? (_activeLibraryData?['city']?.toString() ?? 'Active Membership')
+                                            : 'Tap to explore & find a study hub'),
                                     style: const TextStyle(
                                       color: AppColors.indigo300,
                                       fontSize: 10,
@@ -1296,7 +1309,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  req['libraryName']?.toString() ?? 'Study Hub Library',
+                  req['libraryName']?.toString() ?? 'Library',
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w900,
@@ -1528,19 +1541,23 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
       );
     }
 
-    final planTitle = _activeMembershipData?['planName']?.toString() ?? 'Full Day Dedicated Desk';
-    final shiftTitle = _activeMembershipData?['shiftTiming']?.toString() ?? 'Morning & Evening Shift';
+    final planTitle = _activeMembershipData?['planName']?.toString() ?? 'Active Membership';
+    final shiftTitle = _activeMembershipData?['shiftTiming']?.toString() ?? 'Assigned Shift';
     final seatLabel = _activeMembershipData?['seatNumber']?.toString() ??
         _activeMembershipData?['seatLabel']?.toString() ??
         'Desk';
-    final lockerLabel = _activeMembershipData?['lockerNumber']?.toString() ?? 'Locker #L-08';
-    final validDate = _activeMembershipData?['validTill']?.toString() ?? _planValidityDate;
+    final lockerLabel = _activeMembershipData?['lockerNumber']?.toString() ?? '';
+    final validDate = _activeMembershipData?['validTill']?.toString() ??
+        (_planValidityDate.isNotEmpty ? _planValidityDate : '--');
     final daysRemaining = _activeMembershipData?['daysRemaining'] != null
         ? (_activeMembershipData!['daysRemaining'] as num).toInt()
         : _planDaysLeft;
     final isDueSoon = _activeMembershipData?['isExpiringSoon'] == true || daysRemaining <= 5;
     final paymentStatus = _activeMembershipData?['paymentStatus']?.toString() ?? (isDueSoon ? 'DUE' : 'PAID');
-    final monthlyFee = _activeMembershipData?['monthlyFee']?.toString() ?? '499';
+    final monthlyFeeNum = (_activeMembershipData?['monthlyFee'] as num?)?.toDouble() ??
+        double.tryParse(_activeMembershipData?['monthlyFee']?.toString() ?? '') ??
+        0.0;
+    final monthlyFee = monthlyFeeNum > 0 ? monthlyFeeNum.toInt().toString() : '--';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1812,17 +1829,17 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                     ),
                                   ),
                                 ),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    lockerLabel,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w900,
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      lockerLabel.isNotEmpty ? lockerLabel : 'Not Assigned',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w900,
+                                      ),
                                     ),
                                   ),
-                                ),
                               ],
                             ),
                           ),
@@ -1967,7 +1984,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      _isCheckedIn ? 'Checked-in · $_checkInTime' : 'Not inside',
+                      _isCheckedIn
+                          ? (_checkInTime.isNotEmpty ? 'Checked-in · $_checkInTime' : 'Checked-in')
+                          : 'Not inside',
                       style: TextStyle(
                         color: _isCheckedIn ? AppColors.emerald700 : AppColors.slate600,
                         fontSize: 10,
@@ -2812,7 +2831,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                     borderRadius: BorderRadius.circular(20),
                                   ),
                                   child: Text(
-                                    '★ ${((_exploreRecommended?['rating'] as num?)?.toDouble() ?? 5.0).toStringAsFixed(1)}',
+                                    '★ ${((_exploreRecommended?['rating'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(1)}',
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontSize: 10,
@@ -2834,7 +2853,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      _exploreRecommended?['name']?.toString() ?? 'Study Hub Library',
+                                      _exploreRecommended?['name']?.toString() ?? 'Library',
                                       style: const TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.w900,
@@ -2978,7 +2997,13 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${item['area'] ?? 'Patna'} · ₹${((item['monthlyPrice'] as num?)?.toInt() ?? 0)}/mo · ★ ${((item['rating'] as num?)?.toDouble() ?? 5.0).toStringAsFixed(1)}',
+                                  [
+                                    if ((item['area'] ?? item['city'] ?? '').toString().trim().isNotEmpty)
+                                      (item['area'] ?? item['city']).toString().trim(),
+                                    '₹${((item['monthlyPrice'] as num?)?.toInt() ?? 0)}/mo',
+                                    if ((item['rating'] as num?) != null && (item['rating'] as num) > 0)
+                                      '★ ${(item['rating'] as num).toDouble().toStringAsFixed(1)}',
+                                  ].join(' · '),
                                   style: const TextStyle(fontSize: 11, color: AppColors.slate400),
                                 ),
                               ],
@@ -3235,7 +3260,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        _activeLibraryData?['name']?.toString() ?? 'Study Hub Library',
+                        _activeLibraryData?['name']?.toString() ?? _activeLibrary,
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w900,
@@ -3329,7 +3354,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Valid till: ${_activeMembershipData?['validTill']?.toString() ?? _planValidityDate}',
+                              'Valid till: ${_activeMembershipData?['validTill']?.toString() ?? (_planValidityDate.isNotEmpty ? _planValidityDate : '--')}',
                               style: const TextStyle(fontSize: 12, color: AppColors.slate500, fontWeight: FontWeight.w600),
                             ),
                             TextButton(
@@ -3632,7 +3657,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '$_examCategory Aspirant',
+                          _examCategory.isNotEmpty ? '$_examCategory Aspirant' : 'Student Member',
                           style: const TextStyle(fontSize: 12, color: AppColors.indigo200),
                         ),
                       ],
@@ -3686,11 +3711,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                     ),
                     const SizedBox(height: 14),
                     _buildProfileRow('Full Name', _studentName),
-                    _buildProfileRow('Mobile', _studentPhone.isNotEmpty ? _studentPhone : '+91 98765 43210'),
+                    _buildProfileRow('Mobile', _studentPhone.isNotEmpty ? _studentPhone : 'Not provided'),
                     _buildProfileRow('Student ID', _studentCode.isNotEmpty ? _studentCode : 'Pending Admission'),
-                    _buildProfileRow('Target Exam', _examCategory),
+                    _buildProfileRow('Target Exam', _examCategory.isNotEmpty ? _examCategory : 'Not specified'),
                     _buildProfileRow('Emergency Contact', _emergencyContact.isNotEmpty ? _emergencyContact : 'Not specified'),
-                    _buildProfileRow('Gender', _gender),
+                    _buildProfileRow('Gender', _gender.isNotEmpty ? _gender : 'Not specified'),
                     _buildProfileRow('Status', _hasActiveMembership ? 'Active Member' : 'Not Enrolled', isStatus: true),
                   ],
                 ),
@@ -3897,7 +3922,16 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   void _openEditStudentProfileModal() {
     final nameCtrl = TextEditingController(text: _studentName);
     final emergencyCtrl = TextEditingController(text: _emergencyContact.replaceAll('+91', '').trim());
-    String selectedExam = _examCategory;
+    final exams = [
+      'UPSC / Civil Services',
+      'JEE / Engineering',
+      'NEET / Medical',
+      'SSC / CGL / CHSL',
+      'Banking / IBPS',
+      'State PSC',
+      'Other / Self Study',
+    ];
+    String selectedExam = _examCategory.isNotEmpty ? _examCategory : exams.first;
     String selectedGender = 'Other';
     final currentGenderLower = _gender.trim().toLowerCase();
     if (currentGenderLower == 'male') {
@@ -3911,15 +3945,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
     String? nameError;
     String? emergencyError;
 
-    final exams = [
-      'UPSC / Civil Services',
-      'JEE / Engineering',
-      'NEET / Medical',
-      'SSC / CGL / CHSL',
-      'Banking / IBPS',
-      'State PSC',
-      'Other / Self Study',
-    ];
     if (!exams.contains(selectedExam)) {
       exams.insert(0, selectedExam);
     }
@@ -4626,19 +4651,88 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   }
 
   void _openRenewPlanModal() {
+    final monthlyFee = (_activeMembershipData?['monthlyFee'] as num?)?.toDouble() ??
+        double.tryParse(_activeMembershipData?['monthlyFee']?.toString() ?? '') ??
+        (_activeLibraryModel?.monthlyPrice ?? 0.0);
+    final seatLabel = (_activeMembershipData?['seatNumber'] ?? _activeMembershipData?['seatLabel'] ?? '').toString().trim();
+    String selectedPaymentMethod = 'UPI_QR';
+    bool isSubmitting = false;
+    Map<String, dynamic>? renewalResult;
+    Uint8List? qrBytes;
+    bool loadingQr = false;
+    String? qrError;
+
+    String formatPrice(double val) {
+      if (val <= 0) return 'See Invoice';
+      return val == val.roundToDouble() ? '₹${val.toInt()}' : '₹${val.toStringAsFixed(0)}';
+    }
+
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setRenewState) {
           final plans = [
-            {'id': '1m', 'title': '1 Month Renewal', 'price': '₹1,499', 'tag': 'Standard Plan', 'detail': '30 Days extension'},
-            {'id': '3m', 'title': '3 Months (Quarterly)', 'price': '₹3,999', 'tag': 'Save 11%', 'detail': '90 Days extension + Free locker'},
-            {'id': '6m', 'title': '6 Months (Semester)', 'price': '₹7,499', 'tag': 'Save 17%', 'detail': '180 Days extension + Priority desk'},
+            {
+              'id': '1m',
+              'title': '1 Month Renewal',
+              'price': formatPrice(monthlyFee),
+              'tag': 'Standard Plan',
+              'detail': '30 Days extension',
+            },
+            {
+              'id': '3m',
+              'title': '3 Months (Quarterly)',
+              'price': formatPrice(monthlyFee * 3 * 0.95),
+              'tag': 'Save 5%',
+              'detail': '90 Days extension',
+            },
+            {
+              'id': '6m',
+              'title': '6 Months (Semester)',
+              'price': formatPrice(monthlyFee * 6 * 0.90),
+              'tag': 'Save 10%',
+              'detail': '180 Days extension',
+            },
           ];
+
+          Future<void> onSubmit() async {
+            if (isSubmitting) return;
+            setRenewState(() {
+              isSubmitting = true;
+              qrError = null;
+            });
+            final data = await _submitRealPlanRenewal(
+              duration: _selectedPlanDuration,
+              paymentMethod: selectedPaymentMethod,
+            );
+            if (!ctx.mounted) return;
+            if (data == null) {
+              setRenewState(() => isSubmitting = false);
+              return;
+            }
+            final invoiceId = data['invoiceId']?.toString();
+            setRenewState(() {
+              isSubmitting = false;
+              renewalResult = data;
+              loadingQr = selectedPaymentMethod == 'UPI_QR' && invoiceId != null && invoiceId.isNotEmpty;
+            });
+            if (selectedPaymentMethod == 'UPI_QR' && invoiceId != null && invoiceId.isNotEmpty) {
+              final qrRes = await ApiService.getInvoiceUpiQrBytes(invoiceId);
+              if (!ctx.mounted) return;
+              setRenewState(() {
+                loadingQr = false;
+                if (qrRes.success && qrRes.data != null) {
+                  qrBytes = qrRes.data;
+                } else {
+                  qrError = qrRes.message ?? 'Owner UPI QR not configured yet. Please pay via Cash.';
+                }
+              });
+            }
+          }
 
           return Dialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(22),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -4647,27 +4741,29 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          Text(
-                            'EXTEND VALIDITY',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.orange500,
-                              letterSpacing: 1,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'EXTEND VALIDITY',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.orange500,
+                                letterSpacing: 1,
+                              ),
                             ),
-                          ),
-                          Text(
-                            'Renew Plan for Desk #B-14',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.slate900,
+                            Text(
+                              seatLabel.isNotEmpty ? 'Renew Plan · $seatLabel' : 'Renew Membership Plan',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.slate900,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       IconButton(
                         onPressed: () => Navigator.of(ctx).pop(),
@@ -4675,74 +4771,166 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                       ),
                     ],
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
 
-                  ...plans.map((p) {
-                    final isSel = _selectedPlanDuration == p['id'];
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(18),
-                      onTap: () => setRenewState(() => _selectedPlanDuration = p['id']!),
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: isSel ? AppColors.orange50 : Colors.white,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: isSel ? AppColors.orange500 : AppColors.slate200,
-                            width: isSel ? 2 : 1,
+                  if (renewalResult != null) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.emerald50,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: AppColors.emerald200),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (renewalResult!['invoiceNumber'] != null)
+                            Text(
+                              'Invoice: ${renewalResult!['invoiceNumber']}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.emerald700,
+                              ),
+                            ),
+                          const SizedBox(height: 4),
+                          Text(
+                            renewalResult!['message']?.toString() ?? 'Renewal request submitted.',
+                            style: const TextStyle(fontSize: 12, color: AppColors.slate700, height: 1.4),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (selectedPaymentMethod == 'UPI_QR') ...[
+                      if (loadingQr)
+                        const Center(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(vertical: 20),
+                            child: CircularProgressIndicator(color: AppColors.indigo600),
+                          ),
+                        )
+                      else if (qrBytes != null)
+                        Center(
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: AppColors.slate200),
+                            ),
+                            child: Image.memory(qrBytes!, width: 180, height: 180, fit: BoxFit.contain),
+                          ),
+                        )
+                      else if (qrError != null)
+                        Text(
+                          qrError!,
+                          style: const TextStyle(fontSize: 11, color: AppColors.orange600, fontWeight: FontWeight.w700),
+                        ),
+                      const SizedBox(height: 14),
+                    ],
+                    CustomButton(
+                      label: 'Done',
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ] else ...[
+                    ...plans.map((p) {
+                      final isSel = _selectedPlanDuration == p['id'];
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: () => setRenewState(() => _selectedPlanDuration = p['id']!),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: isSel ? AppColors.orange50 : Colors.white,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: isSel ? AppColors.orange500 : AppColors.slate200,
+                              width: isSel ? 2 : 1,
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    p['title']!,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w900,
+                                      color: AppColors.slate900,
+                                    ),
+                                  ),
+                                  Text(
+                                    p['price']!,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w900,
+                                      color: AppColors.orange600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(p['detail']!, style: const TextStyle(fontSize: 10, color: AppColors.slate500)),
+                                  Text(
+                                    p['tag']!,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.emerald600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  p['title']!,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w900,
-                                    color: AppColors.slate900,
-                                  ),
-                                ),
-                                Text(
-                                  p['price']!,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w900,
-                                    color: AppColors.orange600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(p['detail']!, style: const TextStyle(fontSize: 10, color: AppColors.slate500)),
-                                Text(
-                                  p['tag']!,
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.emerald600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                      );
+                    }),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'PAYMENT METHOD',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.slate500,
+                        letterSpacing: 0.8,
                       ),
-                    );
-                  }),
-
-                  const SizedBox(height: 12),
-                  CustomButton(
-                    label: 'Confirm & Renew Plan',
-                    onPressed: _handleRenewPlan,
-                  ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Text('Owner UPI QR'),
+                            selected: selectedPaymentMethod == 'UPI_QR',
+                            onSelected: (_) => setRenewState(() => selectedPaymentMethod = 'UPI_QR'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Text('Cash at Desk'),
+                            selected: selectedPaymentMethod == 'CASH',
+                            onSelected: (_) => setRenewState(() => selectedPaymentMethod = 'CASH'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    CustomButton(
+                      label: isSubmitting ? 'Generating Renewal Invoice...' : 'Confirm & Renew Plan',
+                      onPressed: isSubmitting ? null : onSubmit,
+                    ),
+                  ],
                 ],
               ),
             ),
