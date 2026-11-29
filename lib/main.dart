@@ -128,8 +128,7 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
   void _handleSessionExpired() {
     if (!mounted) return;
     final wasLoggedIn = _currentScreen != AppScreen.welcome &&
-        _currentScreen != AppScreen.mobile &&
-        _currentScreen != AppScreen.otp;
+        _currentScreen != AppScreen.mobile;
     NetworkService.navigatorKey.currentState?.popUntil((r) => r.isFirst);
     setState(() {
       _role = null;
@@ -206,7 +205,7 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
                 ? AppScreen.partnerHome
                 : AppScreen.studentHome;
           } else {
-            // Logged in with OTP but profile setup not completed yet
+            // Authenticated, but profile setup not completed yet
             _currentScreen = role == UserRole.admin
                 ? AppScreen.ownerSetup
                 : AppScreen.studentSetup;
@@ -257,7 +256,7 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
     });
   }
 
-  void _verifyOtp(AccountType accountType) {
+  void _onLoginSuccess(AccountType accountType) {
     if (_role == null) return;
     setState(() {
       if (accountType == AccountType.returning) {
@@ -310,7 +309,6 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
         );
 
       case AppScreen.mobile:
-      case AppScreen.otp:
         return PopScope(
           canPop: false,
           onPopInvokedWithResult: (didPop, _) {
@@ -319,7 +317,7 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
           child: MobileScreen(
             role: _role ?? UserRole.student,
             onBack: _restart,
-            onLoginSuccess: _verifyOtp,
+            onLoginSuccess: _onLoginSuccess,
           ),
         );
 

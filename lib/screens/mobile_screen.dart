@@ -831,7 +831,7 @@ class _MobileScreenState extends State<MobileScreen> {
                   ),
                   const SizedBox(height: 14),
                   _buildLegalPoint('1. Information We Collect',
-                      'We collect your mobile number for OTP authentication, full name, target examination, emergency contact, and automated timestamp logs for library attendance.'),
+                      'We collect your mobile number for account authentication, full name, target examination, emergency contact, and automated timestamp logs for library attendance.'),
                   _buildLegalPoint('2. How We Use Your Data',
                       'Your data is solely used to allocate your study desk, generate digital attendance QR passes, and send important renewal or library schedule notifications.'),
                   _buildLegalPoint('3. Data Protection & Security',

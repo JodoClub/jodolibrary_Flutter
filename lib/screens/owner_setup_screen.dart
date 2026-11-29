@@ -120,7 +120,7 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
         _ownerNameError = null;
       }
 
-      // 1b. Mobile validation (if not already authenticated via OTP)
+      // 1b. Mobile validation (if not already provided)
       final phone = _mobileController.text.trim();
       if (!_hasExistingPhone) {
         if (phone.isEmpty) {
