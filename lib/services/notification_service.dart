@@ -167,6 +167,7 @@ class NotificationService {
 
   /// Displays a heads-up floating banner when a notification arrives while the app is OPEN.
   Future<void> _showForegroundNotification(RemoteMessage message) async {
+    inboxRefreshTick.value++;
     final notification = message.notification;
     if (notification == null) return;
 
@@ -216,12 +217,15 @@ class NotificationService {
     }
   }
 
+  final ValueNotifier<int> inboxRefreshTick = ValueNotifier<int>(0);
+
   void _handleNotificationClick(String? payload) {
     debugPrint('[FCM] Local notification tapped with payload: $payload');
   }
 
   void _handleMessagePayload(Map<String, dynamic> data) {
     debugPrint('[FCM] RemoteMessage data clicked: $data');
+    inboxRefreshTick.value++;
     // Can route to specific tab/screen depending on data['type']
   }
 }

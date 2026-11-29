@@ -7,11 +7,13 @@ import '../services/api_config.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
 import '../services/location_service.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_logo.dart';
 import '../widgets/custom_button.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/double_back_exit_scope.dart';
+import '../widgets/notifications_sheet.dart';
 import '../widgets/password_reset_sheet.dart';
 import '../utils/app_haptics.dart';
 import 'library_details_screen.dart';
@@ -56,23 +58,43 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   Map<String, dynamic>? _activeMembershipData;
   Map<String, dynamic>? _activeLibraryData;
   bool _hasActiveMembership = false;
+  int _unreadNotifications = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    NotificationService.instance.inboxRefreshTick.addListener(_onInboxRefreshTick);
     _initDefaultCalendarAndWeekly();
     _loadStudentProfileData();
     _fetchExploreLibraries();
     _loadStudentRequestsAndBookings();
     _loadAttendanceAndProductivity();
+    _loadUnreadNotificationsCount();
   }
 
   @override
   void dispose() {
+    NotificationService.instance.inboxRefreshTick.removeListener(_onInboxRefreshTick);
     _exploreSearchController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onInboxRefreshTick() {
+    _loadUnreadNotificationsCount();
+  }
+
+  Future<void> _loadUnreadNotificationsCount() async {
+    try {
+      final res = await ApiService.getNotifications(limit: 1);
+      if (res.success && res.data != null && mounted) {
+        final unread = (res.data!['unreadCount'] as num?)?.toInt() ?? 0;
+        if (unread != _unreadNotifications) {
+          setState(() => _unreadNotifications = unread);
+        }
+      }
+    } catch (_) {}
   }
 
   @override
@@ -81,6 +103,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
       _loadStudentRequestsAndBookings();
       _loadStudentProfileData();
       _loadAttendanceAndProductivity();
+      _loadUnreadNotificationsCount();
     }
   }
 
@@ -1051,32 +1074,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                       ],
                     ),
                   ),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(50),
-                    onTap: () => _openNotificationsModal(),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.12),
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: const [
-                          Icon(Icons.notifications_none, color: Colors.white, size: 22),
-                          Positioned(
-                            right: 4,
-                            top: 4,
-                            child: CircleAvatar(
-                              radius: 4,
-                              backgroundColor: AppColors.orange500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  NotificationBellButton(
+                    unreadCount: _unreadNotifications,
+                    onTap: _openNotificationsModal,
                   ),
                 ],
               ),
@@ -4753,105 +4753,13 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   }
 
   void _openNotificationsModal() {
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        child: Padding(
-          padding: const EdgeInsets.all(22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Notifications',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: AppColors.slate900,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              _buildNotifItem(
-                Icons.schedule,
-                'Plan Renewal Reminder',
-                'Your desk #B-14 plan expires in $_planDaysLeft days ($_planValidityDate). Renew now to retain your seat.',
-                AppColors.amber50,
-                AppColors.amber500,
-              ),
-              const SizedBox(height: 10),
-              _buildNotifItem(
-                Icons.check_circle_outline,
-                'Attendance Punch Recorded',
-                'Attendance punch confirmed at $_checkInTime. Have a focused study session!',
-                AppColors.emerald50,
-                AppColors.emerald600,
-              ),
-              const SizedBox(height: 10),
-              _buildNotifItem(
-                Icons.notifications_none,
-                'Library Notice',
-                'Air conditioner filter servicing scheduled this Sunday 2:00 PM - 3:00 PM.',
-                AppColors.slate50,
-                AppColors.slate600,
-              ),
-              const SizedBox(height: 18),
-              CustomButton(
-                label: 'Dismiss',
-                variant: ButtonVariant.ghost,
-                onPressed: () => Navigator.of(ctx).pop(),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNotifItem(IconData icon, String title, String body, Color bg, Color iconColor) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: iconColor.withOpacity(0.2)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18, color: iconColor),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.slate900,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  body,
-                  style: const TextStyle(fontSize: 10, color: AppColors.slate600, height: 1.3),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    showNotificationsModal(
+      context,
+      onUnreadCountChanged: (count) {
+        if (mounted) {
+          setState(() => _unreadNotifications = count);
+        }
+      },
     );
   }
 }

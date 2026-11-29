@@ -1740,6 +1740,81 @@ class ApiService {
     }
   }
 
+  /// Fetch user's real in-app notifications & unread count
+  static Future<ApiResponse<Map<String, dynamic>>> getNotifications({
+    int limit = 30,
+    int offset = 0,
+  }) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/notifications?limit=$limit&offset=$offset');
+      final response = await _client
+          .get(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        final data = json['data'] as Map<String, dynamic>? ?? json;
+        return ApiResponse(success: true, data: data);
+      } else {
+        return ApiResponse(
+          success: false,
+          message: json['message']?.toString() ?? 'Failed to load notifications',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Mark a single notification as read
+  static Future<ApiResponse<Map<String, dynamic>>> markNotificationRead(String notificationId) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/notifications/$notificationId/read');
+      final response = await _client
+          .post(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        final data = json['data'] as Map<String, dynamic>? ?? json;
+        return ApiResponse(success: true, data: data);
+      } else {
+        return ApiResponse(
+          success: false,
+          message: json['message']?.toString() ?? 'Failed to update notification',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Mark all notifications as read
+  static Future<ApiResponse<Map<String, dynamic>>> markAllNotificationsRead() async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/notifications/read-all');
+      final response = await _client
+          .post(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        final data = json['data'] as Map<String, dynamic>? ?? json;
+        return ApiResponse(success: true, data: data);
+      } else {
+        return ApiResponse(
+          success: false,
+          message: json['message']?.toString() ?? 'Failed to mark notifications read',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
   /// Logout from backend session
   static Future<void> logout() async {
     try {

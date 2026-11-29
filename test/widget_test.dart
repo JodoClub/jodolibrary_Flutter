@@ -4,6 +4,7 @@ import 'package:jodo_library/main.dart';
 import 'package:jodo_library/models/app_models.dart';
 import 'package:jodo_library/screens/mobile_screen.dart';
 import 'package:jodo_library/utils/password_helper.dart';
+import 'package:jodo_library/widgets/notifications_sheet.dart';
 
 void main() {
   testWidgets('App smoke test loads welcome screen', (WidgetTester tester) async {
@@ -44,5 +45,43 @@ void main() {
     expect(find.text('Login with Google'), findsOneWidget);
     expect(find.text('Enquiry / Contact Us'), findsOneWidget);
     expect(find.textContaining('Settings'), findsOneWidget);
+  });
+
+  test('AppNotification parses API JSON payload accurately', () {
+    final item = AppNotification.fromJson({
+      'id': '11111111-1111-1111-1111-111111111111',
+      'title': 'Checked In',
+      'body': 'Welcome! Checked in at Seat A-12.',
+      'type': 'CHECK_IN',
+      'data': {'seatNumber': 'A-12'},
+      'isRead': false,
+      'createdAt': '2026-11-29T12:00:00Z',
+    });
+
+    expect(item.id, '11111111-1111-1111-1111-111111111111');
+    expect(item.title, 'Checked In');
+    expect(item.type, 'CHECK_IN');
+    expect(item.isRead, false);
+    expect(item.data['seatNumber'], 'A-12');
+  });
+
+  testWidgets('NotificationBellButton renders unread count only when > 0', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NotificationBellButton(unreadCount: 0, onTap: () {}),
+        ),
+      ),
+    );
+    expect(find.text('0'), findsNothing);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NotificationBellButton(unreadCount: 5, onTap: () {}),
+        ),
+      ),
+    );
+    expect(find.text('5'), findsOneWidget);
   });
 }

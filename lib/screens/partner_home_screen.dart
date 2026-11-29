@@ -11,11 +11,13 @@ import '../models/library_rate_card.dart';
 import '../services/api_config.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/safe_url.dart';
 import '../utils/app_haptics.dart';
 import '../widgets/double_back_exit_scope.dart';
 import '../widgets/custom_button.dart';
+import '../widgets/notifications_sheet.dart';
 import '../widgets/qr_code_widget.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/password_reset_sheet.dart';
@@ -44,11 +46,40 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
   String _seatSearch = '';
   String _memberSearch = '';
   final TextEditingController _memberSearchController = TextEditingController();
+  int _unreadNotifications = 0;
 
   @override
   void dispose() {
+    NotificationService.instance.inboxRefreshTick.removeListener(_onInboxRefreshTick);
     _memberSearchController.dispose();
     super.dispose();
+  }
+
+  void _onInboxRefreshTick() {
+    _loadUnreadNotificationsCount();
+  }
+
+  Future<void> _loadUnreadNotificationsCount() async {
+    try {
+      final res = await ApiService.getNotifications(limit: 1);
+      if (res.success && res.data != null && mounted) {
+        final unread = (res.data!['unreadCount'] as num?)?.toInt() ?? 0;
+        if (unread != _unreadNotifications) {
+          setState(() => _unreadNotifications = unread);
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _openNotificationsModal() {
+    showNotificationsModal(
+      context,
+      onUnreadCountChanged: (count) {
+        if (mounted) {
+          setState(() => _unreadNotifications = count);
+        }
+      },
+    );
   }
 
   // Real Owner Profile State
@@ -86,10 +117,12 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
   @override
   void initState() {
     super.initState();
+    NotificationService.instance.inboxRefreshTick.addListener(_onInboxRefreshTick);
     _loadProfileData();
     _loadMembersData();
     _loadCollectionsData();
     _loadFloorMapData();
+    _loadUnreadNotificationsCount();
   }
 
   Future<void> _refreshAllData() async {
@@ -98,6 +131,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
       _loadMembersData(),
       _loadCollectionsData(),
       _loadFloorMapData(),
+      _loadUnreadNotificationsCount(),
     ]);
   }
 
@@ -586,6 +620,10 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                         ),
                       ],
                     ),
+                  ),
+                  NotificationBellButton(
+                    unreadCount: _unreadNotifications,
+                    onTap: _openNotificationsModal,
                   ),
                 ],
               ),
