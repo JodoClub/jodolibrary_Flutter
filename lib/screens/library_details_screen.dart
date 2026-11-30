@@ -475,11 +475,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final photos = _library.photos.isNotEmpty
-        ? _library.photos
-        : [
-            'https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=1200&q=80',
-          ];
+    final photos = _library.photos;
 
     return Scaffold(
       backgroundColor: AppColors.slate50,
@@ -506,32 +502,52 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                     background: Stack(
                       fit: StackFit.expand,
                       children: [
-                        // Page View Image Carousel
-                        PageView.builder(
-                          controller: _pageController,
-                          physics: const BouncingScrollPhysics(),
-                          itemCount: photos.length,
-                          onPageChanged: (idx) => setState(() => _currentPhotoIndex = idx),
-                          itemBuilder: (context, idx) {
-                            return GestureDetector(
-                              onTap: () => _openFullScreenPhoto(idx),
-                              child: Hero(
-                                tag: 'lib_photo_$idx',
-                                child: Image.network(
-                                  _resolvePhotoUrl(photos[idx]) ?? photos[idx],
-                                  fit: BoxFit.cover,
-                                  width: double.infinity,
-                                  errorBuilder: (_, __, ___) => Container(
-                                    color: AppColors.slate900,
-                                    child: const Center(
-                                      child: Icon(Icons.image_not_supported_rounded, color: Colors.white54, size: 48),
+                        if (photos.isEmpty)
+                          Container(
+                            color: AppColors.indigo950,
+                            child: const Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.local_library_rounded, size: 56, color: AppColors.indigo300),
+                                SizedBox(height: 10),
+                                Text(
+                                  'No photos uploaded by owner yet',
+                                  style: TextStyle(
+                                    color: AppColors.indigo200,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        else
+                          // Page View Image Carousel
+                          PageView.builder(
+                            controller: _pageController,
+                            physics: const BouncingScrollPhysics(),
+                            itemCount: photos.length,
+                            onPageChanged: (idx) => setState(() => _currentPhotoIndex = idx),
+                            itemBuilder: (context, idx) {
+                              return GestureDetector(
+                                onTap: () => _openFullScreenPhoto(idx),
+                                child: Hero(
+                                  tag: 'lib_photo_$idx',
+                                  child: Image.network(
+                                    _resolvePhotoUrl(photos[idx]) ?? photos[idx],
+                                    fit: BoxFit.cover,
+                                    width: double.infinity,
+                                    errorBuilder: (_, __, ___) => Container(
+                                      color: AppColors.slate900,
+                                      child: const Center(
+                                        child: Icon(Icons.image_not_supported_rounded, color: Colors.white54, size: 48),
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            );
-                          },
-                        ),
+                              );
+                            },
+                          ),
 
                         // Gradient protection overlay - wrapped in IgnorePointer to allow horizontal swipe
                         Positioned.fill(

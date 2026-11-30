@@ -3422,64 +3422,68 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              height: 150,
-              decoration: BoxDecoration(
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              child: Container(
+                height: 150,
+                width: double.infinity,
                 color: AppColors.indigo950,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                image: resolvedPhoto != null
-                    ? DecorationImage(
-                        image: NetworkImage(resolvedPhoto),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (resolvedPhoto != null)
+                      Image.network(
+                        resolvedPhoto,
                         fit: BoxFit.cover,
-                      )
-                    : null,
-              ),
-              child: Stack(
-                children: [
-                  if (resolvedPhoto == null)
-                    const Center(
-                      child: Icon(Icons.local_library_rounded, size: 52, color: AppColors.indigo300),
-                    ),
-                  Positioned(
-                    left: 12,
-                    top: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.95),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '${rec['seatsAvailable'] ?? 0} seats available',
-                        style: const TextStyle(
-                          color: AppColors.emerald600,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
+                        errorBuilder: (context, error, stackTrace) => const Center(
+                          child: Icon(Icons.local_library_rounded, size: 52, color: AppColors.indigo300),
                         ),
+                      )
+                    else
+                      const Center(
+                        child: Icon(Icons.local_library_rounded, size: 52, color: AppColors.indigo300),
                       ),
-                    ),
-                  ),
-                  if (rating > 0)
                     Positioned(
-                      right: 12,
+                      left: 12,
                       top: 12,
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: AppColors.indigo950.withValues(alpha: 0.9),
+                          color: Colors.white.withValues(alpha: 0.95),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          '★ ${rating.toStringAsFixed(1)}',
+                          '${rec['seatsAvailable'] ?? 0} seats available',
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: AppColors.emerald600,
                             fontSize: 10,
                             fontWeight: FontWeight.w900,
                           ),
                         ),
                       ),
                     ),
-                ],
+                    if (rating > 0)
+                      Positioned(
+                        right: 12,
+                        top: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.indigo950.withValues(alpha: 0.9),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '★ ${rating.toStringAsFixed(1)}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
             Padding(
