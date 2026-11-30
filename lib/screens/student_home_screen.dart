@@ -3,12 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../models/app_models.dart';
 import '../models/library_business_model.dart';
+import '../models/library_facilities.dart';
 import '../services/api_config.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
 import '../services/location_service.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/indian_states.dart';
 import '../widgets/brand_logo.dart';
 import '../widgets/custom_button.dart';
 import '../widgets/common_widgets.dart';
@@ -50,7 +52,20 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   LibraryBusinessModel? _activeLibraryModel;
   Map<String, dynamic>? _exploreRecommended;
   List<Map<String, dynamic>> _exploreNearby = [];
+  List<Map<String, dynamic>> _exploreFallback = [];
+  String? _exploreEmptyMessage;
   bool _isLoadingExplore = false;
+
+  // Real Geo-Location & Filter State for Explore
+  double? _detectedLat;
+  double? _detectedLng;
+  String? _detectedState;
+  String? _detectedCity;
+  String? _selectedExploreState;
+  String _selectedExplorePincode = '';
+  String _exploreMode = 'ALL'; // 'STATE' | 'NEAR_ME' | 'ALL'
+  bool _geoInitialized = false;
+  bool _isDetectingGeo = false;
 
   // Real Pending Admission Requests & Bookings State
   List<Map<String, dynamic>> _pendingAdmissionRequests = [];
@@ -70,7 +85,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
     NotificationService.instance.inboxRefreshTick.addListener(_onInboxRefreshTick);
     _initDefaultCalendarAndWeekly();
     _loadStudentProfileData();
-    _fetchExploreLibraries();
+    _initExploreGeoAndLoad();
     _loadStudentRequestsAndBookings();
     _loadAttendanceAndProductivity();
     _loadUnreadNotificationsCount();
@@ -222,19 +237,78 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
     }
   }
 
-  Future<void> _fetchExploreLibraries([String? query]) async {
-    setState(() => _isLoadingExplore = true);
+  Future<void> _initExploreGeoAndLoad({
+    bool promptLocation = false,
+    bool autoSelectState = true,
+  }) async {
+    if (_isDetectingGeo) return;
+    if (!mounted) return;
+    setState(() => _isDetectingGeo = true);
+
     try {
-      final res = await ApiService.exploreLibraries(query: query);
+      final place = await LocationService.getCurrentPlace(promptIfNeeded: promptLocation);
+      if (!mounted) return;
+      if (place != null) {
+        _detectedLat = place.latitude;
+        _detectedLng = place.longitude;
+        _detectedState = place.state;
+        _detectedCity = place.city;
+        if (autoSelectState &&
+            (_selectedExploreState == null || _selectedExploreState!.isEmpty) &&
+            place.state != null &&
+            place.state!.isNotEmpty) {
+          _selectedExploreState = place.state;
+          _exploreMode = 'STATE';
+        }
+      }
+      _geoInitialized = true;
+    } catch (_) {
+      _geoInitialized = true;
+    } finally {
+      if (mounted) {
+        setState(() => _isDetectingGeo = false);
+      }
+    }
+
+    await _fetchExploreLibraries();
+  }
+
+  Future<void> _fetchExploreLibraries([String? overrideQuery]) async {
+    final queryText = (overrideQuery ?? _searchQuery).trim();
+    if (mounted) {
+      setState(() => _isLoadingExplore = true);
+    }
+    try {
+      final stateToSend = _exploreMode == 'ALL'
+          ? null
+          : (_selectedExploreState != null && _selectedExploreState!.trim().isNotEmpty
+              ? _selectedExploreState!.trim()
+              : null);
+
+      final res = await ApiService.exploreLibraries(
+        query: queryText.isEmpty ? null : queryText,
+        state: _exploreMode == 'STATE' ? stateToSend : null,
+        pincode: _selectedExplorePincode.trim().isEmpty ? null : _selectedExplorePincode.trim(),
+        mode: _exploreMode,
+        lat: _detectedLat,
+        lng: _detectedLng,
+      );
       if (res.success && res.data != null && mounted) {
-        final rec = res.data!['recommended'] as Map<String, dynamic>?;
-        final list = (res.data!['nearby'] as List?)
-                ?.map((e) => e as Map<String, dynamic>)
+        final d = res.data!;
+        final rec = d['recommended'] as Map<String, dynamic>?;
+        final list = (d['nearby'] as List?)
+                ?.whereType<Map<String, dynamic>>()
+                .toList() ??
+            [];
+        final fallback = (d['fallbackRecommendations'] as List?)
+                ?.whereType<Map<String, dynamic>>()
                 .toList() ??
             [];
         setState(() {
           _exploreRecommended = rec;
           _exploreNearby = list;
+          _exploreFallback = fallback;
+          _exploreEmptyMessage = d['message']?.toString();
           _isLoadingExplore = false;
         });
       } else if (mounted) {
@@ -243,6 +317,165 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
     } catch (_) {
       if (mounted) setState(() => _isLoadingExplore = false);
     }
+  }
+
+  List<String> _resolveAmenityLabels(dynamic rawAmenities) {
+    if (rawAmenities is! List || rawAmenities.isEmpty) return const [];
+    final out = <String>[];
+    for (final raw in rawAmenities) {
+      final id = raw.toString().trim();
+      if (id.isEmpty) continue;
+      final match = LibraryFacilitiesCatalog.all.where((f) => f.id == id);
+      if (match.isNotEmpty) {
+        final shortName = match.first.name
+            .replaceAll('High-Speed ', '')
+            .replaceAll('Individual ', '');
+        out.add(shortName);
+      } else {
+        out.add(id.replaceAll('_', ' '));
+      }
+      if (out.length >= 4) break;
+    }
+    return out;
+  }
+
+  void _openExploreFilterModal() {
+    String? tempState = _selectedExploreState;
+    final pinCtrl = TextEditingController(text: _selectedExplorePincode);
+    String? pinError;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setFilterState) {
+          return Dialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'FILTER LIBRARIES',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.orange500,
+                              letterSpacing: 1,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Filter by State & Pincode',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.slate900,
+                            ),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        icon: const Icon(Icons.close_rounded, color: AppColors.slate400),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownFieldWidget(
+                    label: '1. SELECT STATE / UT',
+                    hint: 'All States (India)',
+                    value: (tempState != null && IndianStates.all.contains(tempState))
+                        ? tempState
+                        : null,
+                    items: const ['All States', ...IndianStates.all],
+                    onChanged: (val) {
+                      setFilterState(() {
+                        tempState = (val == null || val == 'All States') ? null : val;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  FormFieldWidget(
+                    label: '2. ENTER PINCODE (OPTIONAL)',
+                    placeholder: 'e.g. 800001',
+                    controller: pinCtrl,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    errorText: pinError,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onChanged: (_) {
+                      if (pinError != null) setFilterState(() => pinError = null);
+                    },
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            setState(() {
+                              _selectedExploreState = _detectedState;
+                              _selectedExplorePincode = '';
+                              _exploreMode = (_detectedState != null && _detectedState!.isNotEmpty)
+                                  ? 'STATE'
+                                  : 'ALL';
+                            });
+                            _fetchExploreLibraries();
+                          },
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            side: const BorderSide(color: AppColors.slate300),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          child: const Text(
+                            'Reset',
+                            style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.slate700),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: CustomButton(
+                          label: 'Search Libraries',
+                          leading: const Icon(Icons.search_rounded, size: 18),
+                          onPressed: () {
+                            final pin = pinCtrl.text.trim();
+                            if (pin.isNotEmpty && pin.length != 6) {
+                              setFilterState(() => pinError = 'Enter valid 6-digit pincode');
+                              return;
+                            }
+                            Navigator.of(ctx).pop();
+                            setState(() {
+                              _selectedExploreState = tempState;
+                              _selectedExplorePincode = pin;
+                              _exploreMode = (tempState != null && tempState!.isNotEmpty)
+                                  ? 'STATE'
+                                  : 'ALL';
+                            });
+                            _fetchExploreLibraries();
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   String? _resolvePhotoUrl(String? raw) {
@@ -2699,17 +2932,21 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   // TAB 2: EXPLORE TAB
   // ==========================================
   Widget _buildExploreTab() {
-    final q = _searchQuery.trim().toLowerCase();
-    final recName = (_exploreRecommended?['name']?.toString() ?? '').toLowerCase();
-    final recArea = (_exploreRecommended?['area']?.toString() ?? '').toLowerCase();
-    final bool showRecommended = _exploreRecommended != null &&
-        (q.isEmpty || recName.contains(q) || recArea.contains(q));
+    final String? stateLabel = (_selectedExploreState != null && _selectedExploreState!.trim().isNotEmpty)
+        ? _selectedExploreState!.trim()
+        : _detectedState;
+    final String headerGeoText = _isDetectingGeo
+        ? 'Detecting your location...'
+        : (_detectedCity != null && _detectedState != null)
+            ? '$_detectedCity, $_detectedState'
+            : (_detectedState ?? stateLabel ?? 'All India');
 
-    final filteredNearby = _exploreNearby.where((lib) {
-      final name = (lib['name']?.toString() ?? '').toLowerCase();
-      final area = (lib['area']?.toString() ?? '').toLowerCase();
-      return q.isEmpty || name.contains(q) || area.contains(q);
-    }).toList();
+    final bool hasCustomFilter = _selectedExplorePincode.isNotEmpty ||
+        (_selectedExploreState != null && _selectedExploreState != _detectedState);
+
+    final rec = _exploreRecommended;
+    final List<Map<String, dynamic>> nearbyList = _exploreNearby;
+    final bool hasMatches = rec != null || nearbyList.isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2717,20 +2954,41 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
         Container(
           width: double.infinity,
           color: AppColors.indigo950,
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                children: const [
-                  Icon(Icons.location_on, color: AppColors.indigo300, size: 14),
-                  SizedBox(width: 4),
-                  Text(
-                    'Patna, Bihar',
-                    style: TextStyle(
-                      color: AppColors.indigo200,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _initExploreGeoAndLoad(
+                        promptLocation: true,
+                        autoSelectState: true,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.my_location_rounded, color: AppColors.orange400, size: 14),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              headerGeoText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.indigo200,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.refresh_rounded, color: AppColors.indigo300, size: 13),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -2748,35 +3006,184 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
               ),
               const SizedBox(height: 6),
               const Text(
-                'Find your focus space for today.',
-                style: TextStyle(color: AppColors.indigo200, fontSize: 13),
+                'Find your focus space by state, pincode, or near you.',
+                style: TextStyle(color: AppColors.indigo200, fontSize: 12.5),
               ),
-              const SizedBox(height: 18),
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: TextField(
-                  controller: _exploreSearchController,
-                  onChanged: (val) => setState(() => _searchQuery = val),
-                  decoration: InputDecoration(
-                    hintText: 'Search libraries or areas',
-                    hintStyle: const TextStyle(color: AppColors.slate400, fontSize: 13),
-                    prefixIcon: const Icon(Icons.search, color: AppColors.slate400),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.cancel, color: AppColors.slate400, size: 20),
-                            onPressed: () {
-                              AppHaptics.light();
-                              _exploreSearchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          )
-                        : null,
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              const SizedBox(height: 16),
+
+              // Search input + Filter popup trigger
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: TextField(
+                        controller: _exploreSearchController,
+                        textInputAction: TextInputAction.search,
+                        onChanged: (val) => setState(() => _searchQuery = val),
+                        onSubmitted: (_) => _fetchExploreLibraries(),
+                        decoration: InputDecoration(
+                          hintText: 'Search name, city, pincode...',
+                          hintStyle: const TextStyle(color: AppColors.slate400, fontSize: 13),
+                          prefixIcon: const Icon(Icons.search, color: AppColors.slate400),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.cancel, color: AppColors.slate400, size: 20),
+                                  onPressed: () {
+                                    AppHaptics.light();
+                                    _exploreSearchController.clear();
+                                    setState(() => _searchQuery = '');
+                                    _fetchExploreLibraries('');
+                                  },
+                                )
+                              : null,
+                          border: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                        ),
+                      ),
+                    ),
                   ),
+                  const SizedBox(width: 10),
+                  InkWell(
+                    onTap: () {
+                      AppHaptics.selection();
+                      _openExploreFilterModal();
+                    },
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      height: 48,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: hasCustomFilter ? AppColors.orange500 : Colors.white.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: hasCustomFilter ? AppColors.orange400 : Colors.white.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.tune_rounded, color: Colors.white, size: 19),
+                          const SizedBox(width: 5),
+                          const Text(
+                            'Filter',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          if (hasCustomFilter) ...[
+                            const SizedBox(width: 5),
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // State · Near Me · All Selector Strip
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _buildExploreScopeChip(
+                      label: stateLabel ?? 'Select State',
+                      icon: Icons.flag_outlined,
+                      selected: _exploreMode == 'STATE',
+                      onTap: () {
+                        AppHaptics.selection();
+                        if (stateLabel == null) {
+                          _openExploreFilterModal();
+                          return;
+                        }
+                        setState(() {
+                          _selectedExploreState = stateLabel;
+                          _exploreMode = 'STATE';
+                        });
+                        _fetchExploreLibraries();
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    _buildExploreScopeChip(
+                      label: 'Near Me',
+                      icon: Icons.near_me_rounded,
+                      selected: _exploreMode == 'NEAR_ME',
+                      onTap: () {
+                        AppHaptics.selection();
+                        setState(() => _exploreMode = 'NEAR_ME');
+                        if (_detectedLat == null) {
+                          _initExploreGeoAndLoad(
+                            promptLocation: true,
+                            autoSelectState: false,
+                          );
+                        } else {
+                          _fetchExploreLibraries();
+                        }
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    _buildExploreScopeChip(
+                      label: 'All',
+                      icon: Icons.public_rounded,
+                      selected: _exploreMode == 'ALL' && _selectedExplorePincode.isEmpty,
+                      onTap: () {
+                        AppHaptics.selection();
+                        setState(() {
+                          _exploreMode = 'ALL';
+                          _selectedExploreState = null;
+                          _selectedExplorePincode = '';
+                        });
+                        _fetchExploreLibraries();
+                      },
+                    ),
+                    if (_selectedExplorePincode.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () {
+                          setState(() => _selectedExplorePincode = '');
+                          _fetchExploreLibraries();
+                        },
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: AppColors.emerald500.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: AppColors.emerald300),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'PIN: $_selectedExplorePincode',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(Icons.close_rounded, color: Colors.white, size: 13),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
@@ -2787,372 +3194,469 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Recommended section
-              if (showRecommended) ...[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: const [
-                    Text(
-                      'Recommended for you',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.slate900),
-                    ),
-                    Text(
-                      'Verified',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.orange500),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                // Recommended Library Card
-                InkWell(
-                  borderRadius: BorderRadius.circular(24),
-                  onTap: _openRecommendedLibraryDetails,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: AppColors.slate200),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.04),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          height: 150,
-                          decoration: BoxDecoration(
-                            color: AppColors.indigo950,
-                            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                            image: DecorationImage(
-                              image: NetworkImage(
-                                (_exploreRecommended?['photoUrl'] != null && _exploreRecommended!['photoUrl'].toString().isNotEmpty)
-                                    ? (_exploreRecommended!['photoUrl'].toString().startsWith('/')
-                                        ? '${ApiConfig.baseUrl.replaceAll('/api/v1', '')}${_exploreRecommended!['photoUrl']}'
-                                        : _exploreRecommended!['photoUrl'].toString())
-                                    : 'https://images.unsplash.com/photo-1762857995550-1fc51c8fbf2d?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixlib=rb-4.1.0&q=80&w=1080',
-                              ),
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                          child: Stack(
-                            children: [
-                              Positioned(
-                                left: 12,
-                                top: 12,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.95),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    '${_exploreRecommended?['seatsAvailable'] ?? 0} seats available',
-                                    style: const TextStyle(
-                                      color: AppColors.emerald600,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Positioned(
-                                right: 12,
-                                top: 12,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.indigo950.withOpacity(0.9),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    '★ ${((_exploreRecommended?['rating'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(1)}',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      _exploreRecommended?['name']?.toString() ?? 'Library',
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w900,
-                                        color: AppColors.slate900,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    '₹${((_exploreRecommended?['monthlyPrice'] as num?)?.toInt() ?? 0)}/mo',
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w900,
-                                      color: AppColors.slate900,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  const Icon(Icons.location_on_outlined, size: 14, color: AppColors.slate400),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    _exploreRecommended?['area']?.toString() ?? 'Patna',
-                                    style: const TextStyle(fontSize: 11, color: AppColors.slate400),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: ['24×7', 'Wi-Fi', 'AC', 'Silent Zone'].map((amenity) {
-                                  return Container(
-                                    margin: const EdgeInsets.only(right: 6),
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.slate100,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Text(
-                                      amenity,
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.slate600,
-                                      ),
-                                    ),
-                                  );
-                                }).toList(),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-              ],
-
-              // Other library spaces list
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Other Library Spaces',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.slate900),
-                  ),
-                  if (_isLoadingExplore)
-                    const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              if (filteredNearby.isNotEmpty)
-                ...filteredNearby.map((item) {
-                  final String? photo = item['photoUrl']?.toString();
-                  final String resolvedPhoto = (photo != null && photo.isNotEmpty)
-                      ? (photo.startsWith('/') ? '${ApiConfig.baseUrl.replaceAll('/api/v1', '')}$photo' : photo)
-                      : '';
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () => _openLibraryDetailsById(item['id']?.toString()),
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppColors.slate200),
-                      ),
-                      child: Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: resolvedPhoto.isNotEmpty
-                                ? Image.network(
-                                    resolvedPhoto,
-                                    width: 46,
-                                    height: 46,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => Container(
-                                      width: 46,
-                                      height: 46,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.indigo50,
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: const Icon(Icons.apartment, color: AppColors.indigo950, size: 20),
-                                    ),
-                                  )
-                                : Container(
-                                    width: 46,
-                                    height: 46,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.indigo50,
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: const Icon(Icons.apartment, color: AppColors.indigo950, size: 20),
-                                  ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  item['name']?.toString() ?? '',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w900,
-                                    color: AppColors.slate900,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  [
-                                    if ((item['area'] ?? item['city'] ?? '').toString().trim().isNotEmpty)
-                                      (item['area'] ?? item['city']).toString().trim(),
-                                    '₹${((item['monthlyPrice'] as num?)?.toInt() ?? 0)}/mo',
-                                    if ((item['rating'] as num?) != null && (item['rating'] as num) > 0)
-                                      '★ ${(item['rating'] as num).toDouble().toStringAsFixed(1)}',
-                                  ].join(' · '),
-                                  style: const TextStyle(fontSize: 11, color: AppColors.slate400),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: AppColors.emerald50,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              '${item['seatsAvailable'] ?? 0} seats',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w900,
-                                color: AppColors.emerald600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                })
-              else if (showRecommended)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.slate200),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: AppColors.indigo50,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: const Icon(Icons.verified_outlined, color: AppColors.indigo950, size: 22),
-                      ),
-                      const SizedBox(width: 14),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'All Verified Libraries Listed Above',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.slate900),
-                            ),
-                            SizedBox(height: 2),
-                            Text(
-                              'Tap the recommended library to view desks, shift timings, and admission details.',
-                              style: TextStyle(fontSize: 11, color: AppColors.slate500, height: 1.3),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+              if (_isLoadingExplore && !hasMatches && _exploreFallback.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40),
+                  child: Center(
+                    child: CircularProgressIndicator(color: AppColors.primary),
                   ),
                 )
-              else
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.slate200),
-                  ),
-                  child: Column(
+              else ...[
+                // Primary Top Match
+                if (rec != null) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        decoration: const BoxDecoration(
-                          color: AppColors.indigo50,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.apartment_outlined, color: AppColors.indigo950, size: 26),
-                      ),
-                      const SizedBox(height: 12),
                       Text(
-                        q.isNotEmpty ? 'No Libraries Matching "$_searchQuery"' : 'No Libraries Found',
+                        _exploreMode == 'STATE' && stateLabel != null
+                            ? 'Top in $stateLabel'
+                            : (_exploreMode == 'NEAR_ME' ? 'Nearest to You' : 'Recommended for you'),
                         style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
                           color: AppColors.slate900,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        q.isNotEmpty
-                            ? 'Try searching by a different name or area.'
-                            : 'Currently registered libraries will show here as they join the platform.',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 12, color: AppColors.slate500),
-                      ),
+                      if (_isLoadingExplore)
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                        ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  _buildExploreFeaturedCard(rec),
+                  const SizedBox(height: 22),
+                ],
+
+                // Matching remaining libraries
+                if (nearbyList.isNotEmpty) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'More Matching Libraries',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.slate900),
+                      ),
+                      if (_isLoadingExplore && rec == null)
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ...nearbyList.map(_buildExploreListItem),
+                ],
+
+                // Empty State + Real Fallback Recommendations from other cities/states
+                if (!hasMatches) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 26, horizontal: 18),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppColors.slate200),
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: const BoxDecoration(
+                            color: AppColors.orange50,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.location_searching_rounded, color: AppColors.orange600, size: 24),
+                        ),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'No Matching Libraries Found',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.slate900,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _exploreEmptyMessage ??
+                              'No study libraries matched your selected state, pincode, or search.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 12, color: AppColors.slate500, height: 1.4),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            OutlinedButton(
+                              onPressed: _openExploreFilterModal,
+                              style: OutlinedButton.styleFrom(
+                                side: const BorderSide(color: AppColors.slate300),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              child: const Text(
+                                'Change Filter',
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.slate700),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            ElevatedButton(
+                              onPressed: () {
+                                _exploreSearchController.clear();
+                                setState(() {
+                                  _searchQuery = '';
+                                  _selectedExploreState = null;
+                                  _selectedExplorePincode = '';
+                                  _exploreMode = 'ALL';
+                                });
+                                _fetchExploreLibraries('');
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.indigo950,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              child: const Text(
+                                'Show All India',
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_exploreFallback.isNotEmpty) ...[
+                    const SizedBox(height: 22),
+                    const Text(
+                      'Recommended in Other Cities & States',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Explore active verified spaces currently available on JodoLibrary.',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.slate500),
+                    ),
+                    const SizedBox(height: 12),
+                    ..._exploreFallback.map(_buildExploreListItem),
+                  ],
+                ],
+              ],
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildExploreScopeChip({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.orange500 : Colors.white.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? AppColors.orange400 : Colors.white.withValues(alpha: 0.22),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: Colors.white),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExploreFeaturedCard(Map<String, dynamic> rec) {
+    final resolvedPhoto = _resolvePhotoUrl(rec['photoUrl']?.toString());
+    final amenityLabels = _resolveAmenityLabels(rec['amenities']);
+    final cityStatePin = [
+      rec['area']?.toString(),
+      rec['city']?.toString(),
+      rec['state']?.toString(),
+      if (rec['pincode'] != null && rec['pincode'].toString().trim().isNotEmpty)
+        rec['pincode'].toString().trim(),
+    ].where((s) => s != null && s.trim().isNotEmpty).toSet().join(', ');
+    final rating = (rec['rating'] as num?)?.toDouble() ?? 0.0;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: () => _openLibraryDetailsById(rec['id']?.toString()),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: AppColors.slate200),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: 150,
+              decoration: BoxDecoration(
+                color: AppColors.indigo950,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                image: resolvedPhoto != null
+                    ? DecorationImage(
+                        image: NetworkImage(resolvedPhoto),
+                        fit: BoxFit.cover,
+                      )
+                    : null,
+              ),
+              child: Stack(
+                children: [
+                  if (resolvedPhoto == null)
+                    const Center(
+                      child: Icon(Icons.local_library_rounded, size: 52, color: AppColors.indigo300),
+                    ),
+                  Positioned(
+                    left: 12,
+                    top: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.95),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '${rec['seatsAvailable'] ?? 0} seats available',
+                        style: const TextStyle(
+                          color: AppColors.emerald600,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (rating > 0)
+                    Positioned(
+                      right: 12,
+                      top: 12,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.indigo950.withValues(alpha: 0.9),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          '★ ${rating.toStringAsFixed(1)}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          rec['name']?.toString() ?? 'Library',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.slate900,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '₹${((rec['monthlyPrice'] as num?)?.toInt() ?? 0)}/mo',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.slate900,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (cityStatePin.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const Icon(Icons.location_on_outlined, size: 14, color: AppColors.slate400),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            cityStatePin,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11, color: AppColors.slate500),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (amenityLabels.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: amenityLabels.map((amenity) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.slate100,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            amenity,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.slate600,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExploreListItem(Map<String, dynamic> item) {
+    final resolvedPhoto = _resolvePhotoUrl(item['photoUrl']?.toString());
+    final subtitleParts = <String>[
+      if ((item['area'] ?? item['city'] ?? '').toString().trim().isNotEmpty)
+        (item['area'] ?? item['city']).toString().trim(),
+      if (item['state'] != null && item['state'].toString().trim().isNotEmpty)
+        item['state'].toString().trim(),
+      if (item['pincode'] != null && item['pincode'].toString().trim().isNotEmpty)
+        item['pincode'].toString().trim(),
+      '₹${((item['monthlyPrice'] as num?)?.toInt() ?? 0)}/mo',
+      if ((item['rating'] as num?) != null && (item['rating'] as num) > 0)
+        '★ ${(item['rating'] as num).toDouble().toStringAsFixed(1)}',
+    ];
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => _openLibraryDetailsById(item['id']?.toString()),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.slate200),
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: resolvedPhoto != null
+                  ? Image.network(
+                      resolvedPhoto,
+                      width: 48,
+                      height: 48,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => _exploreFallbackThumb(),
+                    )
+                  : _exploreFallbackThumb(),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item['name']?.toString() ?? '',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.slate900,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitleParts.join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: AppColors.slate500),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.emerald50,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '${item['seatsAvailable'] ?? 0} seats',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.emerald600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _exploreFallbackThumb() {
+    return Container(
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(
+        color: AppColors.indigo50,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      alignment: Alignment.center,
+      child: const Icon(Icons.apartment, color: AppColors.indigo950, size: 22),
     );
   }
 
@@ -4245,13 +4749,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
     );
   }
 
-  void _openRecommendedLibraryDetails() {
-    final id = _exploreRecommended?['id']?.toString();
-    if (id != null && id.isNotEmpty) {
-      _openLibraryDetailsById(id);
-    }
-  }
-
   Widget _buildProfileRow(String label, String value, {bool isStatus = false, VoidCallback? onTap}) {
     final rowContent = Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -4325,7 +4822,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
         _loadStudentRequestsAndBookings();
         _loadStudentProfileData();
         if (tab == StudentTab.explore) {
-          _fetchExploreLibraries();
+          _initExploreGeoAndLoad(
+            promptLocation: _detectedLat == null,
+            autoSelectState: !_geoInitialized,
+          );
         }
       },
       child: Padding(

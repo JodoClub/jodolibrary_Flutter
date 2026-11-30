@@ -9,6 +9,7 @@ import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/custom_button.dart';
+import '../utils/indian_states.dart';
 import '../utils/safe_url.dart';
 import '../services/location_service.dart';
 import 'library_details_screen.dart';
@@ -36,6 +37,8 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
   late TextEditingController _addrCtrl;
   late TextEditingController _areaCtrl;
   late TextEditingController _cityCtrl;
+  late TextEditingController _pincodeCtrl;
+  String? _selectedState;
   late TextEditingController _seatsCtrl;
   late TextEditingController _priceCtrl;
   late TextEditingController _mapsCtrl;
@@ -79,6 +82,8 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
     _addrCtrl = TextEditingController(text: p.address);
     _areaCtrl = TextEditingController(text: p.area ?? '');
     _cityCtrl = TextEditingController(text: p.city);
+    _pincodeCtrl = TextEditingController(text: p.pincode ?? '');
+    _selectedState = IndianStates.normalize(p.state);
     _seatsCtrl = TextEditingController(text: p.totalSeats.toString());
     _priceCtrl = TextEditingController(text: p.monthlyPrice.toInt().toString());
     _mapsCtrl = TextEditingController(text: p.googleMapsUrl ?? '');
@@ -125,6 +130,7 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
     _addrCtrl.dispose();
     _areaCtrl.dispose();
     _cityCtrl.dispose();
+    _pincodeCtrl.dispose();
     _seatsCtrl.dispose();
     _priceCtrl.dispose();
     _mapsCtrl.dispose();
@@ -315,6 +321,12 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
       address: _addrCtrl.text.trim().isNotEmpty ? _addrCtrl.text.trim() : widget.initialProfile.address,
       area: _areaCtrl.text.trim().isNotEmpty ? _areaCtrl.text.trim() : widget.initialProfile.area,
       city: _cityCtrl.text.trim().isNotEmpty ? _cityCtrl.text.trim() : widget.initialProfile.city,
+      state: (_selectedState != null && _selectedState!.trim().isNotEmpty)
+          ? _selectedState!.trim()
+          : widget.initialProfile.state,
+      pincode: _pincodeCtrl.text.trim().isNotEmpty
+          ? _pincodeCtrl.text.replaceAll(RegExp(r'\D'), '')
+          : widget.initialProfile.pincode,
       totalSeats: int.tryParse(_seatsCtrl.text.trim()) ?? widget.initialProfile.totalSeats,
       monthlyPrice: double.tryParse(_priceCtrl.text.trim()) ?? widget.initialProfile.monthlyPrice,
       rating: widget.initialProfile.rating,
@@ -380,6 +392,8 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
         address: model.address,
         area: model.area,
         city: model.city,
+        state: model.state,
+        pincode: model.pincode,
         totalSeats: model.totalSeats,
         monthlyPrice: model.monthlyPrice,
         photos: model.photos,
@@ -1155,6 +1169,26 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
             label: 'CITY',
             placeholder: 'e.g. Patna',
             controller: _cityCtrl,
+          ),
+          const SizedBox(height: 12),
+          DropdownFieldWidget(
+            label: 'STATE / UT',
+            hint: 'Select State',
+            value: (_selectedState != null && IndianStates.all.contains(_selectedState))
+                ? _selectedState
+                : null,
+            items: IndianStates.all,
+            onChanged: (val) => setState(() {
+              _selectedState = val;
+            }),
+          ),
+          const SizedBox(height: 12),
+          FormFieldWidget(
+            label: 'PINCODE (6-DIGIT)',
+            placeholder: 'e.g. 800001',
+            controller: _pincodeCtrl,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
           ),
           const SizedBox(height: 12),
           FormFieldWidget(

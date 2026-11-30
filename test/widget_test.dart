@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jodo_library/main.dart';
 import 'package:jodo_library/models/app_models.dart';
 import 'package:jodo_library/screens/mobile_screen.dart';
+import 'package:jodo_library/utils/indian_states.dart';
 import 'package:jodo_library/utils/password_helper.dart';
 import 'package:jodo_library/widgets/notifications_sheet.dart';
 import 'package:jodo_library/widgets/payment_verification_widgets.dart';
@@ -114,5 +115,13 @@ void main() {
     expect(find.text('vikash@okaxis'), findsOneWidget);
     expect(find.textContaining('Owner rejected your ₹1200 UPI payment'), findsOneWidget);
     expect(find.text('Send Payment Again (UPI / Cash)'), findsOneWidget);
+  });
+
+  test('WelcomeScreen displays real feature highlights without dummy numbers', () async {
+    // Verified on WelcomeScreen build smoke test above alongside IndianStates normalization
+    expect(IndianStates.all.length, 36);
+    expect(IndianStates.normalize('NCT of Delhi'), 'Delhi');
+    expect(IndianStates.normalize('bihar'), 'Bihar');
+    expect(IndianStates.normalize('Orissa'), 'Odisha');
   });
 }

@@ -165,9 +165,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       ),
                       child: Row(
                         children: [
-                          Expanded(child: _buildStatItem('100+', 'Libraries')),
-                          Expanded(child: _buildStatItem('4.9', 'Avg. rating')),
-                          Expanded(child: _buildStatItem('24×7', 'Support')),
+                          Expanded(child: _buildStatItem('QR Pass', 'Instant Check-in')),
+                          Expanded(child: _buildStatItem('Seats', 'Live Floor Map')),
+                          Expanded(child: _buildStatItem('UPI/Cash', 'Fee Receipts')),
                         ],
                       ),
                     ),

@@ -702,24 +702,35 @@ class ApiService {
     }
   }
 
-  /// Public library explore list
+  /// Public library explore list with geo-state, pincode & Near Me sorting
   static Future<ApiResponse<Map<String, dynamic>>> exploreLibraries({
     String? city,
+    String? state,
+    String? pincode,
+    String mode = 'ALL',
     String? query,
     double? lat,
     double? lng,
+    int page = 0,
+    int size = 20,
   }) async {
     try {
-      final queryParams = <String, String>{};
-      if (city != null && city.isNotEmpty) queryParams['city'] = city;
-      if (query != null && query.isNotEmpty) queryParams['query'] = query;
+      final queryParams = <String, String>{
+        'mode': mode,
+        'page': page.toString(),
+        'size': size.toString(),
+      };
+      if (city != null && city.trim().isNotEmpty) queryParams['city'] = city.trim();
+      if (state != null && state.trim().isNotEmpty) queryParams['state'] = state.trim();
+      if (pincode != null && pincode.trim().isNotEmpty) queryParams['pincode'] = pincode.trim();
+      if (query != null && query.trim().isNotEmpty) queryParams['query'] = query.trim();
       if (lat != null && lng != null) {
         queryParams['lat'] = lat.toString();
         queryParams['lng'] = lng.toString();
       }
 
       final uri = Uri.parse('${ApiConfig.baseUrl}/libraries/explore')
-          .replace(queryParameters: queryParams.isEmpty ? null : queryParams);
+          .replace(queryParameters: queryParams);
 
       final response = await _client
           .get(uri, headers: _buildHeaders())
@@ -1358,6 +1369,8 @@ class ApiService {
     String? address,
     String? area,
     String? city,
+    String? state,
+    String? pincode,
     int? totalSeats,
     double? monthlyPrice,
     List<String>? photos,
@@ -1385,6 +1398,8 @@ class ApiService {
         if (address != null) 'address': address.trim(),
         if (area != null) 'area': area.trim(),
         if (city != null) 'city': city.trim(),
+        if (state != null && state.trim().isNotEmpty) 'state': state.trim(),
+        if (pincode != null && pincode.trim().isNotEmpty) 'pincode': pincode.replaceAll(RegExp(r'\D'), ''),
         if (totalSeats != null) 'totalSeats': totalSeats,
         if (monthlyPrice != null) 'monthlyPrice': monthlyPrice,
         if (photos != null) 'photos': photos,

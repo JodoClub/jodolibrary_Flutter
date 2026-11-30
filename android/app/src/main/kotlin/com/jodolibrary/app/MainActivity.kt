@@ -2,9 +2,15 @@ package com.jodolibrary.app
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Address
+import android.location.Geocoder
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.Locale
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.jodo.library/app_install"
@@ -15,7 +21,7 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "getInstallInfo" -> {
                     try {
-                        val pInfo = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        val pInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
                         } else {
                             @Suppress("DEPRECATION")
@@ -44,6 +50,54 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     } catch (e: Exception) {
                         result.error("SHARE_ERROR", e.message, null)
+                    }
+                }
+                "reverseGeocode" -> {
+                    val lat = call.argument<Double>("lat")
+                    val lng = call.argument<Double>("lng")
+                    if (lat == null || lng == null || !Geocoder.isPresent()) {
+                        result.success(null)
+                        return@setMethodCallHandler
+                    }
+                    val mainHandler = Handler(Looper.getMainLooper())
+                    val geocoder = Geocoder(applicationContext, Locale.ENGLISH)
+
+                    fun mapAddress(addr: Address?): HashMap<String, String?>? {
+                        if (addr == null) return null
+                        return hashMapOf(
+                            "state" to addr.adminArea,
+                            "city" to (addr.locality ?: addr.subAdminArea),
+                            "pincode" to addr.postalCode,
+                            "area" to (addr.subLocality ?: addr.thoroughfare)
+                        )
+                    }
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        try {
+                            geocoder.getFromLocation(lat, lng, 1, object : Geocoder.GeocodeListener {
+                                override fun onGeocode(addresses: MutableList<Address>) {
+                                    val payload = mapAddress(addresses.firstOrNull())
+                                    mainHandler.post { result.success(payload) }
+                                }
+
+                                override fun onError(errorMessage: String?) {
+                                    mainHandler.post { result.success(null) }
+                                }
+                            })
+                        } catch (_: Exception) {
+                            result.success(null)
+                        }
+                    } else {
+                        Thread {
+                            try {
+                                @Suppress("DEPRECATION")
+                                val addresses = geocoder.getFromLocation(lat, lng, 1)
+                                val payload = mapAddress(addresses?.firstOrNull())
+                                mainHandler.post { result.success(payload) }
+                            } catch (_: Exception) {
+                                mainHandler.post { result.success(null) }
+                            }
+                        }.start()
                     }
                 }
                 else -> {

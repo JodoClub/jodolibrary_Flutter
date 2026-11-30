@@ -8,6 +8,8 @@ class LibraryBusinessModel {
   final String address;
   final String? area;
   final String city;
+  final String? state;
+  final String? pincode;
   final int totalSeats;
   final double rating;
   final double monthlyPrice;
@@ -34,6 +36,8 @@ class LibraryBusinessModel {
     required this.address,
     this.area,
     required this.city,
+    this.state,
+    this.pincode,
     required this.totalSeats,
     this.rating = 0.0,
     this.monthlyPrice = 0.0,
@@ -61,6 +65,8 @@ class LibraryBusinessModel {
     String? address,
     String? area,
     String? city,
+    String? state,
+    String? pincode,
     int? totalSeats,
     double? rating,
     double? monthlyPrice,
@@ -87,6 +93,8 @@ class LibraryBusinessModel {
       address: address ?? this.address,
       area: area ?? this.area,
       city: city ?? this.city,
+      state: state ?? this.state,
+      pincode: pincode ?? this.pincode,
       totalSeats: totalSeats ?? this.totalSeats,
       rating: rating ?? this.rating,
       monthlyPrice: monthlyPrice ?? this.monthlyPrice,
@@ -178,6 +186,8 @@ class LibraryBusinessModel {
       address: map['address']?.toString() ?? '',
       area: map['area']?.toString(),
       city: map['city']?.toString() ?? '',
+      state: map['state']?.toString(),
+      pincode: map['pincode']?.toString(),
       totalSeats: seats,
       rating: rat,
       monthlyPrice: price,
@@ -207,6 +217,8 @@ class LibraryBusinessModel {
       'address': address,
       'area': area,
       'city': city,
+      'state': state,
+      'pincode': pincode,
       'totalSeats': totalSeats,
       'rating': rating,
       'monthlyPrice': monthlyPrice,

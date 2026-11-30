@@ -1,5 +1,25 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import '../utils/indian_states.dart';
+
+class GeoPlace {
+  final double latitude;
+  final double longitude;
+  final String? state;
+  final String? city;
+  final String? pincode;
+  final String? area;
+
+  const GeoPlace({
+    required this.latitude,
+    required this.longitude,
+    this.state,
+    this.city,
+    this.pincode,
+    this.area,
+  });
+}
 
 /// Service result holding coordinates or a user-friendly error reason.
 class LocationResult {
@@ -101,5 +121,71 @@ class LocationService {
       endLatitude,
       endLongitude,
     );
+  }
+
+  /// Resolves device GPS + native reverse-geocoded State, City, Area & Pincode.
+  static Future<GeoPlace?> getCurrentPlace({bool promptIfNeeded = false}) async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return null;
+
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        if (!promptIfNeeded) return null;
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+          return null;
+        }
+      } else if (permission == LocationPermission.deniedForever) {
+        return null;
+      }
+
+      Position? pos;
+      try {
+        pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            timeLimit: Duration(seconds: 6),
+          ),
+        );
+      } catch (_) {
+        pos = await Geolocator.getLastKnownPosition();
+      }
+      if (pos == null) return null;
+
+      String? state;
+      String? city;
+      String? pincode;
+      String? area;
+      try {
+        const channel = MethodChannel('com.jodo.library/app_install');
+        final raw = await channel
+            .invokeMethod<Map<dynamic, dynamic>>('reverseGeocode', {
+              'lat': pos.latitude,
+              'lng': pos.longitude,
+            })
+            .timeout(const Duration(seconds: 5));
+        if (raw != null) {
+          state = IndianStates.normalize(raw['state']?.toString());
+          city = raw['city']?.toString().trim();
+          pincode = raw['pincode']?.toString().trim();
+          area = raw['area']?.toString().trim();
+        }
+      } catch (e) {
+        debugPrint('Reverse geocode error: $e');
+      }
+
+      return GeoPlace(
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+        state: state,
+        city: (city != null && city.isNotEmpty) ? city : null,
+        pincode: (pincode != null && pincode.isNotEmpty) ? pincode : null,
+        area: (area != null && area.isNotEmpty) ? area : null,
+      );
+    } catch (e) {
+      debugPrint('getCurrentPlace error: $e');
+      return null;
+    }
   }
 }
