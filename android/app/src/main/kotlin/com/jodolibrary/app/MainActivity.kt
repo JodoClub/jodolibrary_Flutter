@@ -64,11 +64,14 @@ class MainActivity : FlutterActivity() {
 
                     fun mapAddress(addr: Address?): HashMap<String, String?>? {
                         if (addr == null) return null
+                        val city = addr.locality ?: addr.subAdminArea
+                        val district = addr.subAdminArea ?: addr.locality
                         return hashMapOf(
                             "state" to addr.adminArea,
-                            "city" to (addr.locality ?: addr.subAdminArea),
+                            "city" to city,
+                            "district" to district,
                             "pincode" to addr.postalCode,
-                            "area" to (addr.subLocality ?: addr.thoroughfare)
+                            "area" to (addr.subLocality ?: addr.thoroughfare ?: district)
                         )
                     }
 

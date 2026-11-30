@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
+import '../services/location_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_haptics.dart';
+import '../utils/indian_states.dart';
 import '../utils/password_helper.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/custom_button.dart';
@@ -25,6 +28,9 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
   final TextEditingController _ownerNameController = TextEditingController();
   final TextEditingController _mobileController = TextEditingController();
   final TextEditingController _libraryNameController = TextEditingController();
+  final TextEditingController _cityController = TextEditingController(text: 'Patna');
+  final TextEditingController _districtController = TextEditingController();
+  final TextEditingController _pincodeController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
   final TextEditingController _seatCapacityController = TextEditingController(text: '60');
   final TextEditingController _passwordController = TextEditingController();
@@ -34,7 +40,10 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
 
-  String? _selectedCity = 'Patna';
+  String? _selectedState = 'Bihar';
+  double? _detectedLatitude;
+  double? _detectedLongitude;
+  bool _isDetectingLocation = false;
   DateTime _openingDate = DateTime.now();
   bool _isLoading = false;
 
@@ -42,24 +51,13 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
   String? _mobileError;
   String? _libraryNameError;
   String? _cityError;
+  String? _districtError;
+  String? _stateError;
+  String? _pincodeError;
   String? _addressError;
   String? _seatCapacityError;
   String? _passwordError;
   String? _confirmPasswordError;
-
-  final List<String> _cities = const [
-    'Patna',
-    'Delhi NCR',
-    'Lucknow',
-    'Prayagraj',
-    'Varanasi',
-    'Jaipur',
-    'Indore',
-    'Kota',
-    'Gaya',
-    'Muzaffarpur',
-    'Other',
-  ];
 
   @override
   void initState() {
@@ -90,6 +88,9 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
     _ownerNameController.dispose();
     _mobileController.dispose();
     _libraryNameController.dispose();
+    _cityController.dispose();
+    _districtController.dispose();
+    _pincodeController.dispose();
     _addressController.dispose();
     _seatCapacityController.dispose();
     _passwordController.dispose();
@@ -97,10 +98,105 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
     super.dispose();
   }
 
+  Future<void> _autoDetectLocation() async {
+    setState(() => _isDetectingLocation = true);
+    AppHaptics.selection();
+
+    try {
+      final loc = await LocationService.getCurrentPosition();
+      if (!mounted) return;
+
+      if (!loc.isSuccess || loc.position == null) {
+        setState(() => _isDetectingLocation = false);
+        AppHaptics.warning();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(loc.errorMessage ?? 'Could not detect location. Please check GPS & permissions.'),
+            backgroundColor: AppColors.rose600,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+
+      final lat = loc.latitude!;
+      final lng = loc.longitude!;
+      final place = await LocationService.reverseGeocodeCoordinates(lat, lng);
+      if (!mounted) return;
+
+      setState(() {
+        _isDetectingLocation = false;
+        _detectedLatitude = lat;
+        _detectedLongitude = lng;
+
+        if (place != null) {
+          if (place.city != null && place.city!.isNotEmpty) {
+            _cityController.text = place.city!;
+            _cityError = null;
+          }
+          if (place.district != null && place.district!.isNotEmpty) {
+            _districtController.text = place.district!;
+            _districtError = null;
+          } else if (place.area != null && place.area!.isNotEmpty) {
+            _districtController.text = place.area!;
+            _districtError = null;
+          }
+          if (place.state != null && place.state!.isNotEmpty) {
+            final normalized = IndianStates.normalize(place.state);
+            if (normalized != null && IndianStates.all.contains(normalized)) {
+              _selectedState = normalized;
+              _stateError = null;
+            }
+          }
+          if (place.pincode != null && place.pincode!.isNotEmpty) {
+            _pincodeController.text = place.pincode!;
+            _pincodeError = null;
+          }
+        }
+      });
+
+      AppHaptics.success();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  place != null && place.city != null
+                      ? 'Location detected (${place.city})! City, District, State & PIN filled. You can edit them anytime.'
+                      : 'GPS location captured! City, District, State & PIN filled.',
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: AppColors.secondary,
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isDetectingLocation = false);
+      AppHaptics.warning();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to detect location: $e'),
+          backgroundColor: AppColors.rose600,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   bool _validateForm() {
     bool isValid = true;
     final owner = _ownerNameController.text.trim();
     final lib = _libraryNameController.text.trim();
+    final city = _cityController.text.trim();
+    final district = _districtController.text.trim();
+    final pin = _pincodeController.text.trim();
     final addr = _addressController.text.trim();
     final seatsStr = _seatCapacityController.text.trim();
     final seats = int.tryParse(seatsStr);
@@ -148,17 +244,41 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
         _libraryNameError = null;
       }
 
-      // 3. City dropdown validation
-      if (_selectedCity == null || _selectedCity!.isEmpty) {
-        _cityError = 'Please select a city from the list';
+      // 3. City validation
+      if (city.isEmpty) {
+        _cityError = 'City name is required';
         isValid = false;
       } else {
         _cityError = null;
       }
 
+      // 3b. District / Area validation
+      if (district.isEmpty) {
+        _districtError = 'District / Area is required';
+        isValid = false;
+      } else {
+        _districtError = null;
+      }
+
+      // 3c. State validation
+      if (_selectedState == null || _selectedState!.isEmpty) {
+        _stateError = 'Please select a state';
+        isValid = false;
+      } else {
+        _stateError = null;
+      }
+
+      // 3d. PIN code validation
+      if (pin.isNotEmpty && (pin.length != 6 || int.tryParse(pin) == null)) {
+        _pincodeError = 'Enter a valid 6-digit PIN code';
+        isValid = false;
+      } else {
+        _pincodeError = null;
+      }
+
       // 4. Address validation
       if (addr.isEmpty) {
-        _addressError = 'Full address/area is required';
+        _addressError = 'Street / Building / Landmark is required';
         isValid = false;
       } else if (addr.length < 5) {
         _addressError = 'Please enter a complete address (min 5 chars)';
@@ -219,8 +339,22 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
 
     final ownerName = _ownerNameController.text.trim();
     final libraryName = _libraryNameController.text.trim();
-    final address = _addressController.text.trim();
+    final streetAddress = _addressController.text.trim();
+    final city = _cityController.text.trim();
+    final district = _districtController.text.trim();
+    final state = _selectedState;
+    final pincode = _pincodeController.text.trim();
     final seats = int.parse(_seatCapacityController.text.trim());
+
+    // Format full combined address
+    final addressParts = [
+      streetAddress,
+      if (district.isNotEmpty && !streetAddress.toLowerCase().contains(district.toLowerCase())) district,
+      city,
+      if (state != null && state.isNotEmpty) state,
+      if (pincode.isNotEmpty) pincode,
+    ];
+    final fullFormattedAddress = addressParts.join(', ');
 
     setState(() => _isLoading = true);
 
@@ -228,9 +362,14 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
       final res = await ApiService.ownerSetup(
         ownerName: ownerName,
         libraryName: libraryName,
-        address: address,
-        city: _selectedCity!,
+        address: fullFormattedAddress,
+        city: city,
+        state: state,
+        district: district,
+        pincode: pincode,
         totalSeats: seats,
+        latitude: _detectedLatitude,
+        longitude: _detectedLongitude,
         mobile: !_hasExistingPhone ? _mobileController.text.trim() : null,
         password: _hasExistingPassword ? null : _passwordController.text,
       );
@@ -245,10 +384,21 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
         await AuthStorage.saveOwnerProfile(
           ownerName: ownerName,
           libraryName: libraryName,
-          address: address,
-          city: _selectedCity!,
+          address: fullFormattedAddress,
+          city: city,
           totalSeats: seats,
         );
+
+        // Sync with library business profile
+        try {
+          await ApiService.updateOwnerBusinessProfile(
+            area: district,
+            state: state,
+            pincode: pincode,
+            address: fullFormattedAddress,
+          );
+        } catch (_) {}
+
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -355,15 +505,150 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    DropdownFieldWidget(
-                      label: 'City / Location *',
-                      value: _selectedCity,
-                      items: _cities,
+                    // ------------------------------------------------------------------
+                    // Location & Address Card with Auto-Detect Location CTA
+                    // ------------------------------------------------------------------
+                    Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryLight.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.primary.withValues(alpha: 0.25), width: 1.2),
+                      ),
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.location_on_rounded, size: 20, color: AppColors.primary),
+                              const SizedBox(width: 8),
+                              const Expanded(
+                                child: Text(
+                                  'Library Location',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.slate900,
+                                  ),
+                                ),
+                              ),
+                              if (_detectedLatitude != null && _detectedLongitude != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.emerald50,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: AppColors.emerald500),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.gps_fixed_rounded, size: 12, color: AppColors.emerald600),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'GPS Captured',
+                                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.emerald700),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Auto-detect your location to fill City, District, State & PIN Code. You only need to type your street/building address.',
+                            style: TextStyle(fontSize: 12, color: AppColors.slate500, height: 1.35),
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: _isDetectingLocation ? null : _autoDetectLocation,
+                              icon: _isDetectingLocation
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                                    )
+                                  : const Icon(Icons.my_location_rounded, size: 18, color: AppColors.primary),
+                              label: Text(
+                                _isDetectingLocation ? 'Detecting GPS & Address...' : 'Auto-Detect My Location',
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                                side: const BorderSide(color: AppColors.primary, width: 1.5),
+                                backgroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    FormFieldWidget(
+                      controller: _cityController,
+                      label: 'City *',
+                      placeholder: 'e.g. Patna, Noida, Lucknow, Jaipur',
                       errorText: _cityError,
                       onChanged: (val) {
+                        if (_cityError != null) setState(() => _cityError = null);
+                      },
+                    ),
+                    const SizedBox(height: 16),
+
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: FormFieldWidget(
+                            controller: _districtController,
+                            label: 'District / Area *',
+                            placeholder: 'e.g. Kankarbagh',
+                            errorText: _districtError,
+                            onChanged: (val) {
+                              if (_districtError != null) setState(() => _districtError = null);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FormFieldWidget(
+                            controller: _pincodeController,
+                            label: 'PIN Code',
+                            placeholder: 'e.g. 800020',
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(6),
+                            ],
+                            errorText: _pincodeError,
+                            onChanged: (val) {
+                              if (_pincodeError != null) setState(() => _pincodeError = null);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    DropdownFieldWidget(
+                      label: 'State *',
+                      value: (_selectedState != null && IndianStates.all.contains(_selectedState))
+                          ? _selectedState
+                          : null,
+                      items: IndianStates.all,
+                      errorText: _stateError,
+                      onChanged: (val) {
                         setState(() {
-                          _selectedCity = val;
-                          _cityError = null;
+                          _selectedState = val;
+                          _stateError = null;
                         });
                       },
                     ),
@@ -371,8 +656,8 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
 
                     FormFieldWidget(
                       controller: _addressController,
-                      label: 'Full Address / Area *',
-                      placeholder: 'e.g. 2nd Floor, Boring Road, Patna',
+                      label: 'Street / Building / Landmark Address *',
+                      placeholder: 'e.g. 2nd Floor, Sai Complex, Opposite Metro Pillar 42',
                       errorText: _addressError,
                       onChanged: (val) {
                         if (_addressError != null) setState(() => _addressError = null);

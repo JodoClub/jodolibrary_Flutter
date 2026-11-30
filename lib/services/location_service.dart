@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 import '../utils/indian_states.dart';
 
 class GeoPlace {
@@ -8,6 +10,7 @@ class GeoPlace {
   final double longitude;
   final String? state;
   final String? city;
+  final String? district;
   final String? pincode;
   final String? area;
 
@@ -16,6 +19,7 @@ class GeoPlace {
     required this.longitude,
     this.state,
     this.city,
+    this.district,
     this.pincode,
     this.area,
   });
@@ -123,7 +127,73 @@ class LocationService {
     );
   }
 
-  /// Resolves device GPS + native reverse-geocoded State, City, Area & Pincode.
+  /// Reverse-geocodes GPS coordinates into native Android / OSM State, City, District, PIN Code & Area.
+  static Future<GeoPlace?> reverseGeocodeCoordinates(double lat, double lng) async {
+    String? state;
+    String? city;
+    String? district;
+    String? pincode;
+    String? area;
+
+    // 1. Native Android Geocoder via MethodChannel
+    try {
+      const channel = MethodChannel('com.jodo.library/app_install');
+      final raw = await channel
+          .invokeMethod<Map<dynamic, dynamic>>('reverseGeocode', {
+            'lat': lat,
+            'lng': lng,
+          })
+          .timeout(const Duration(seconds: 5));
+      if (raw != null) {
+        state = IndianStates.normalize(raw['state']?.toString());
+        city = raw['city']?.toString().trim();
+        district = raw['district']?.toString().trim() ?? raw['area']?.toString().trim();
+        pincode = raw['pincode']?.toString().trim();
+        area = raw['area']?.toString().trim();
+      }
+    } catch (e) {
+      debugPrint('Native reverseGeocode error: $e');
+    }
+
+    // 2. OpenStreetMap Nominatim Fallback if native geocoder returned null or empty
+    if (city == null || city.isEmpty || state == null || state.isEmpty) {
+      try {
+        final uri = Uri.parse(
+          'https://nominatim.openstreetmap.org/reverse?lat=$lat&lon=$lng&format=jsonv2',
+        );
+        final resp = await http.get(uri, headers: {
+          'User-Agent': 'JodoLibrary-App/1.0',
+          'Accept': 'application/json',
+        }).timeout(const Duration(seconds: 4));
+
+        if (resp.statusCode == 200) {
+          final data = jsonDecode(resp.body) as Map<String, dynamic>;
+          final addr = data['address'] as Map<String, dynamic>?;
+          if (addr != null) {
+            state ??= IndianStates.normalize(addr['state']?.toString());
+            city ??= (addr['city'] ?? addr['town'] ?? addr['village'] ?? addr['city_district'])?.toString().trim();
+            district ??= (addr['state_district'] ?? addr['county'] ?? addr['suburb'] ?? addr['district'])?.toString().trim();
+            pincode ??= addr['postcode']?.toString().trim();
+            area ??= (addr['suburb'] ?? addr['neighbourhood'] ?? addr['road'])?.toString().trim();
+          }
+        }
+      } catch (e) {
+        debugPrint('OSM reverse geocode fallback error: $e');
+      }
+    }
+
+    return GeoPlace(
+      latitude: lat,
+      longitude: lng,
+      state: state,
+      city: (city != null && city.isNotEmpty) ? city : null,
+      district: (district != null && district.isNotEmpty) ? district : null,
+      pincode: (pincode != null && pincode.isNotEmpty) ? pincode : null,
+      area: (area != null && area.isNotEmpty) ? area : null,
+    );
+  }
+
+  /// Resolves device GPS + native reverse-geocoded State, City, District, Area & Pincode.
   static Future<GeoPlace?> getCurrentPlace({bool promptIfNeeded = false}) async {
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
@@ -153,36 +223,7 @@ class LocationService {
       }
       if (pos == null) return null;
 
-      String? state;
-      String? city;
-      String? pincode;
-      String? area;
-      try {
-        const channel = MethodChannel('com.jodo.library/app_install');
-        final raw = await channel
-            .invokeMethod<Map<dynamic, dynamic>>('reverseGeocode', {
-              'lat': pos.latitude,
-              'lng': pos.longitude,
-            })
-            .timeout(const Duration(seconds: 5));
-        if (raw != null) {
-          state = IndianStates.normalize(raw['state']?.toString());
-          city = raw['city']?.toString().trim();
-          pincode = raw['pincode']?.toString().trim();
-          area = raw['area']?.toString().trim();
-        }
-      } catch (e) {
-        debugPrint('Reverse geocode error: $e');
-      }
-
-      return GeoPlace(
-        latitude: pos.latitude,
-        longitude: pos.longitude,
-        state: state,
-        city: (city != null && city.isNotEmpty) ? city : null,
-        pincode: (pincode != null && pincode.isNotEmpty) ? pincode : null,
-        area: (area != null && area.isNotEmpty) ? area : null,
-      );
+      return await reverseGeocodeCoordinates(pos.latitude, pos.longitude);
     } catch (e) {
       debugPrint('getCurrentPlace error: $e');
       return null;

@@ -350,6 +350,9 @@ class ApiService {
     required int totalSeats,
     double? latitude,
     double? longitude,
+    String? state,
+    String? pincode,
+    String? district,
     String? mobile,
     String? password,
   }) async {
@@ -364,6 +367,10 @@ class ApiService {
         'totalSeats': totalSeats,
         'latitude': latitude ?? 25.6093,
         'longitude': longitude ?? 85.1376,
+        if (state != null && state.trim().isNotEmpty) 'state': state.trim(),
+        if (pincode != null && pincode.trim().isNotEmpty) 'pincode': pincode.trim(),
+        if (district != null && district.trim().isNotEmpty) 'district': district.trim(),
+        if (district != null && district.trim().isNotEmpty) 'area': district.trim(),
         if (mobile != null && mobile.trim().isNotEmpty) 'mobile': mobile.trim().replaceAll(RegExp(r'\D'), ''),
         if (password != null && password.isNotEmpty) 'password': password,
       });
