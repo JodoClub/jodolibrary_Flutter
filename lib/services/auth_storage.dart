@@ -23,6 +23,7 @@ class AuthStorage {
   static const String _keyStudentCode = 'jodo_student_code';
   static const String _keyDob = 'jodo_dob';
   static const String _keyOwnerPhoto = 'jodo_owner_photo';
+  static const String _keyStudentPhoto = 'jodo_student_photo';
   static const String _keyFcmToken = 'jodo_fcm_token';
   static const String _keyAuthMethod = 'jodo_auth_method';
   static const String _keyHasPassword = 'jodo_has_password';
@@ -134,6 +135,12 @@ class AuthStorage {
     await _setString(_keyOwnerPhoto, photoUrl);
   }
 
+  static Future<void> saveStudentPhoto(String photoUrl) async {
+    await _setString(_keyStudentPhoto, photoUrl);
+  }
+
+  static Future<String?> getStudentPhoto() => _getString(_keyStudentPhoto);
+
   static Future<void> saveStudentProfile({
     required String fullName,
     required String examCategory,
@@ -141,6 +148,7 @@ class AuthStorage {
     required String gender,
     String? studentCode,
     String? dob,
+    String? avatarUrl,
   }) async {
     await _setString(_keyUserName, fullName);
     await _setString(_keyExamCategory, examCategory);
@@ -148,6 +156,7 @@ class AuthStorage {
     await _setString(_keyGender, gender);
     if (studentCode != null) await _setString(_keyStudentCode, studentCode);
     if (dob != null) await _setString(_keyDob, dob);
+    if (avatarUrl != null) await _setString(_keyStudentPhoto, avatarUrl);
   }
 
   static Future<Map<String, dynamic>> getStoredProfile() async {
@@ -165,6 +174,8 @@ class AuthStorage {
       'studentCode': await _getString(_keyStudentCode),
       'dob': await _getString(_keyDob),
       'ownerPhoto': await _getString(_keyOwnerPhoto),
+      'avatarUrl': await _getString(_keyStudentPhoto),
+      'studentPhoto': await _getString(_keyStudentPhoto),
     };
   }
 

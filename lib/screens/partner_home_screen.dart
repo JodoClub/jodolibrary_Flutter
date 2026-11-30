@@ -3740,13 +3740,91 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                     ),
                     const SizedBox(height: 18),
 
-                    // 1. Owner Default Avatar
-                    const Center(
-                      child: AppAvatar(
-                        size: 80,
-                        isOwner: true,
-                        borderColor: AppColors.orange400,
-                        borderWidth: 3.0,
+                    // 1. Owner Avatar with Photo Picker
+                    Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              InkWell(
+                                onTap: isSaving || isUploadingPhoto ? null : showPhotoSourceSheet,
+                                borderRadius: BorderRadius.circular(45),
+                                child: AppAvatar(
+                                  size: 84,
+                                  isOwner: true,
+                                  photoUrl: tempPhotoUrl != null ? _resolvePhotoUrl(tempPhotoUrl) : null,
+                                  borderColor: AppColors.orange400,
+                                  borderWidth: 3.0,
+                                ),
+                              ),
+                              if (isUploadingPhoto)
+                                Container(
+                                  width: 84,
+                                  height: 84,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.black.withValues(alpha: 0.5),
+                                  ),
+                                  child: const Center(
+                                    child: SizedBox(
+                                      width: 28,
+                                      height: 28,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.8,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                Positioned(
+                                  bottom: 0,
+                                  right: 0,
+                                  child: InkWell(
+                                    onTap: isSaving ? null : showPhotoSourceSheet,
+                                    borderRadius: BorderRadius.circular(15),
+                                    child: Container(
+                                      width: 28,
+                                      height: 28,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: Colors.white, width: 2),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(alpha: 0.25),
+                                            blurRadius: 4,
+                                            offset: const Offset(0, 1),
+                                          ),
+                                        ],
+                                      ),
+                                      child: const Icon(
+                                        Icons.camera_alt_rounded,
+                                        color: Colors.white,
+                                        size: 15,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          InkWell(
+                            onTap: isSaving || isUploadingPhoto ? null : showPhotoSourceSheet,
+                            child: Text(
+                              isUploadingPhoto
+                                  ? 'Uploading photo...'
+                                  : (tempPhotoUrl != null ? 'Change Profile Photo' : 'Upload Profile Photo'),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: isUploadingPhoto ? AppColors.slate400 : AppColors.primary,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 22),

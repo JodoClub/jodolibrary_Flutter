@@ -1,5 +1,7 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../models/app_models.dart';
 import '../models/library_business_model.dart';
@@ -4530,6 +4532,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   void _openEditStudentProfileModal() {
     final nameCtrl = TextEditingController(text: _studentName);
     final emergencyCtrl = TextEditingController(text: _emergencyContact.replaceAll('+91', '').trim());
+    String? tempPhotoUrl = _studentPhotoUrl;
+    bool isUploadingPhoto = false;
+    final picker = ImagePicker();
     final exams = [
       'UPSC / Civil Services',
       'JEE / Engineering',
@@ -4561,8 +4566,118 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
 
     showDialog(
       context: context,
+      barrierDismissible: !isSaving && !isUploadingPhoto,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
+          Future<void> pickAndUploadImage(ImageSource source) async {
+            try {
+              final picked = await picker.pickImage(
+                source: source,
+                imageQuality: 80,
+                maxWidth: 1024,
+              );
+              if (picked == null) return;
+
+              setModalState(() => isUploadingPhoto = true);
+
+              final uploadRes = await ApiService.uploadStudentAvatar(File(picked.path));
+              if (uploadRes.success && uploadRes.data != null) {
+                setModalState(() {
+                  tempPhotoUrl = uploadRes.data!;
+                  isUploadingPhoto = false;
+                });
+              } else {
+                setModalState(() => isUploadingPhoto = false);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(uploadRes.message ?? 'Photo upload failed'),
+                      backgroundColor: AppColors.rose600,
+                    ),
+                  );
+                }
+              }
+            } catch (e) {
+              setModalState(() => isUploadingPhoto = false);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Failed to pick photo: $e'),
+                    backgroundColor: AppColors.rose600,
+                  ),
+                );
+              }
+            }
+          }
+
+          void showPhotoSourceSheet() {
+            showModalBottomSheet(
+              context: ctx,
+              backgroundColor: Colors.white,
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              builder: (sheetContext) => SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: AppColors.slate300,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      const Text(
+                        'Update Profile Photo',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.slate900,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      ListTile(
+                        leading: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryLight,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.camera_alt_rounded, color: AppColors.primary),
+                        ),
+                        title: const Text('Take Photo with Camera', style: TextStyle(fontWeight: FontWeight.w700)),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          pickAndUploadImage(ImageSource.camera);
+                        },
+                      ),
+                      ListTile(
+                        leading: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.emerald50,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.photo_library_rounded, color: AppColors.emerald600),
+                        ),
+                        title: const Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w700)),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          pickAndUploadImage(ImageSource.gallery);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
+
           return Dialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
             insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
@@ -4598,19 +4713,96 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                         ],
                       ),
                       IconButton(
-                        onPressed: () => Navigator.of(ctx).pop(),
+                        onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
                         icon: const Icon(Icons.close),
                       ),
                     ],
                   ),
                   const SizedBox(height: 16),
                   Center(
-                    child: AppAvatar(
-                      size: 72,
-                      gender: selectedGender,
-                      photoUrl: _studentPhotoUrl,
-                      borderColor: AppColors.orange400,
-                      borderWidth: 2.5,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            InkWell(
+                              onTap: isSaving || isUploadingPhoto ? null : showPhotoSourceSheet,
+                              borderRadius: BorderRadius.circular(42),
+                              child: AppAvatar(
+                                size: 80,
+                                gender: selectedGender,
+                                photoUrl: tempPhotoUrl != null ? _resolvePhotoUrl(tempPhotoUrl) : null,
+                                borderColor: AppColors.orange400,
+                                borderWidth: 2.8,
+                              ),
+                            ),
+                            if (isUploadingPhoto)
+                              Container(
+                                width: 80,
+                                height: 80,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.black.withValues(alpha: 0.5),
+                                ),
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 26,
+                                    height: 26,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.6,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              Positioned(
+                                bottom: 0,
+                                right: 0,
+                                child: InkWell(
+                                  onTap: isSaving ? null : showPhotoSourceSheet,
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Container(
+                                    width: 28,
+                                    height: 28,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.orange500,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: Colors.white, width: 2),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(alpha: 0.25),
+                                          blurRadius: 4,
+                                          offset: const Offset(0, 1),
+                                        ),
+                                      ],
+                                    ),
+                                    child: const Icon(
+                                      Icons.camera_alt_rounded,
+                                      color: Colors.white,
+                                      size: 15,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        InkWell(
+                          onTap: isSaving || isUploadingPhoto ? null : showPhotoSourceSheet,
+                          child: Text(
+                            isUploadingPhoto
+                                ? 'Uploading photo...'
+                                : (tempPhotoUrl != null ? 'Change Profile Photo' : 'Upload Profile Photo'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: isUploadingPhoto ? AppColors.slate400 : AppColors.primary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -4694,6 +4886,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                   ? emergency
                                   : (_emergencyContact.isNotEmpty ? _emergencyContact : null),
                               gender: selectedGender,
+                              avatarUrl: tempPhotoUrl,
                             );
 
                             if (!mounted) return;
@@ -4706,6 +4899,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                   _emergencyContact = emergency;
                                 }
                                 _gender = selectedGender;
+                                if (tempPhotoUrl != null && tempPhotoUrl!.trim().isNotEmpty) {
+                                  _studentPhotoUrl = _resolvePhotoUrl(tempPhotoUrl);
+                                }
                               });
                               await AuthStorage.saveStudentProfile(
                                 studentCode: _studentCode,
@@ -4713,7 +4909,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                 examCategory: _examCategory,
                                 emergencyContact: _emergencyContact,
                                 gender: _gender,
+                                avatarUrl: tempPhotoUrl,
                               );
+                              if (tempPhotoUrl != null && tempPhotoUrl!.trim().isNotEmpty) {
+                                await AuthStorage.saveStudentPhoto(tempPhotoUrl!);
+                              }
                               if (!mounted) return;
                               Navigator.of(ctx).pop();
                               ScaffoldMessenger.of(context).showSnackBar(

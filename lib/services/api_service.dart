@@ -506,6 +506,7 @@ class ApiService {
     String? emergencyContact,
     required String gender,
     String? mobile,
+    String? avatarUrl,
   }) async {
     try {
       final token = await AuthStorage.getToken();
@@ -529,6 +530,7 @@ class ApiService {
         'gender': gender,
         if (cleanMobile != null && cleanMobile.length == 10) 'mobile': cleanMobile,
         if (cleanMobile != null && cleanMobile.length == 10) 'countryCode': '+91',
+        if (avatarUrl != null && avatarUrl.trim().isNotEmpty) 'avatarUrl': avatarUrl.trim(),
       });
 
       final response = await _client
@@ -542,6 +544,7 @@ class ApiService {
           examCategory: examCategory,
           emergencyContact: cleanEmergency ?? emergencyContact ?? '',
           gender: gender,
+          avatarUrl: avatarUrl,
         );
         return ApiResponse(success: true, data: json);
       } else {
@@ -1473,6 +1476,10 @@ class ApiService {
   /// Upload owner's custom UPI payment QR code image
   static Future<ApiResponse<String>> uploadOwnerPaymentQr(File imageFile) =>
       _uploadImageFile('/owner/payment-profile/qr-upload', imageFile);
+
+  /// Upload student avatar via camera or gallery
+  static Future<ApiResponse<String>> uploadStudentAvatar(File imageFile) =>
+      _uploadImageFile('/student/profile/avatar/upload', imageFile);
 
   static Future<ApiResponse<String>> _uploadImageFile(String endpointPath, File imageFile) async {
     try {
