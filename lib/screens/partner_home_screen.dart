@@ -7,7 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
 import '../models/library_business_model.dart';
 import '../models/library_facilities.dart';
-import '../models/library_rate_card.dart';
+import '../models/library_plan.dart';
 import '../services/api_config.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
@@ -18,6 +18,7 @@ import '../utils/app_haptics.dart';
 import '../widgets/double_back_exit_scope.dart';
 import '../widgets/custom_button.dart';
 import '../widgets/notifications_sheet.dart';
+import '../widgets/owner_plans_widgets.dart';
 import '../widgets/payment_verification_widgets.dart';
 import '../widgets/qr_code_widget.dart';
 import '../widgets/common_widgets.dart';
@@ -119,6 +120,8 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
   bool _loadingPaymentProfile = false;
   List<Map<String, dynamic>> _ownerPaymentRequests = [];
   bool _loadingPaymentRequests = false;
+  List<LibraryPlanItem> _ownerPlans = [];
+  bool _loadingOwnerPlans = false;
 
   @override
   void initState() {
@@ -131,6 +134,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     _loadUnreadNotificationsCount();
     _loadPaymentProfile();
     _loadPaymentRequests();
+    _loadOwnerPlans();
   }
 
   Future<void> _refreshAllData() async {
@@ -142,7 +146,38 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
       _loadUnreadNotificationsCount(),
       _loadPaymentProfile(),
       _loadPaymentRequests(),
+      _loadOwnerPlans(),
     ]);
+  }
+
+  Future<void> _loadOwnerPlans() async {
+    if (!mounted) return;
+    setState(() => _loadingOwnerPlans = true);
+    final res = await ApiService.getOwnerPlans();
+    if (!mounted) return;
+    setState(() {
+      _loadingOwnerPlans = false;
+      if (res.success && res.data != null) {
+        _ownerPlans = res.data!.map(LibraryPlanItem.fromJson).toList();
+      }
+    });
+  }
+
+  Future<void> _toggleOwnerPlanActive(LibraryPlanItem plan) async {
+    final nextState = !plan.isActive;
+    final res = await ApiService.updateOwnerPlan(plan.id, isActive: nextState);
+    if (!mounted) return;
+    if (res.success) {
+      await _loadOwnerPlans();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res.message ?? 'Could not update plan status'),
+          backgroundColor: AppColors.rose600,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Future<void> _loadPaymentProfile() async {
@@ -3508,6 +3543,22 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
               ),
               const SizedBox(height: 14),
 
+              OwnerPlansCard(
+                plans: _ownerPlans,
+                loading: _loadingOwnerPlans,
+                onAddPlan: () => showOwnerPlanEditorModal(
+                  context,
+                  onSaved: _loadOwnerPlans,
+                ),
+                onEditPlan: (plan) => showOwnerPlanEditorModal(
+                  context,
+                  existing: plan,
+                  onSaved: _loadOwnerPlans,
+                ),
+                onToggleActive: _toggleOwnerPlanActive,
+              ),
+              const SizedBox(height: 14),
+
               if (_ownerPaymentRequests.any((r) => r['status'] == 'PENDING')) ...[
                 OwnerPendingPaymentRequestsCard(
                   requests: _ownerPaymentRequests,
@@ -5250,14 +5301,18 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     }
 
     int selectedNewSeat = availableSeats.first;
-    String selectedShift = m.shiftTiming ?? LibraryRateCard.defaultSlot.timing;
+    final planTimings = _ownerPlans
+        .where((p) => p.isActive && p.shiftTiming.trim().isNotEmpty)
+        .map((p) => p.shiftTiming.trim())
+        .toSet()
+        .toList();
+    String selectedShift = m.shiftTiming?.trim().isNotEmpty == true
+        ? m.shiftTiming!.trim()
+        : (planTimings.isNotEmpty ? planTimings.first : '08:00 - 22:00');
     bool isSaving = false;
     String? modalError;
 
-    final timingOptions = LibraryRateCard.allSlots.map((s) => s.timing).toSet().toList();
-    if (!timingOptions.contains(selectedShift)) {
-      timingOptions.insert(0, selectedShift);
-    }
+    final timingOptions = <String>{...planTimings, selectedShift}.toList();
 
     showDialog(
       context: context,
@@ -5408,14 +5463,16 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     final phoneCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
 
-    // Rate card & shift state as per PDF
-    String selectedCategory = '6 Hours';
-    LibraryShiftSlot selectedSlot = LibraryRateCard.defaultSlot;
-    String selectedDuration = '1m'; // '1m', '3m', '6m', '1y'
-    bool assignDedicatedSeat = false; // Floating seat for 1m, dedicated seat for 3m/6m/1y/24h
+    // Live membership plans from owner's backend configuration (/owner/plans)
+    List<LibraryPlanItem> activePlans = _ownerPlans.where((p) => p.isActive).toList();
+    LibraryPlanItem? selectedPlan = activePlans.isNotEmpty ? activePlans.first : null;
+    String selectedDuration = '1m'; // '1m', '3m', '6m'
+    bool assignDedicatedSeat = selectedPlan?.hasReservedSeat ?? true;
+    bool loadingPlansInModal = false;
+    bool plansFetchTriggered = activePlans.isNotEmpty;
 
     final feeCtrl = TextEditingController(
-      text: '${selectedSlot.fee1m.toInt()}',
+      text: selectedPlan != null ? '${selectedPlan.feeForDuration(selectedDuration).toInt()}' : '',
     );
 
     bool isSearching = false;
@@ -5931,183 +5988,228 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                     ),
                     const SizedBox(height: 14),
 
-                    // 1. Shift Duration Category Chips
-                    const Text(
-                      '1. SELECT SHIFT DURATION',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppColors.slate500, letterSpacing: 0.8),
-                    ),
-                    const SizedBox(height: 6),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      physics: const BouncingScrollPhysics(),
-                      child: Row(
-                        children: LibraryRateCard.categories.map((cat) {
-                          final isSel = selectedCategory == cat;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: Text(
-                                cat,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: isSel ? FontWeight.w900 : FontWeight.w700,
-                                  color: isSel ? Colors.white : AppColors.slate700,
-                                ),
-                              ),
-                              selected: isSel,
-                              selectedColor: AppColors.primary,
-                              backgroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                side: BorderSide(color: isSel ? AppColors.primary : AppColors.slate200),
-                              ),
-                              onSelected: (selected) {
-                                if (selected) {
+                    // 1. Live Owner Plans & Shift Selection (/owner/plans)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          '1. SELECT LIBRARY PLAN & SHIFT',
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppColors.slate500, letterSpacing: 0.8),
+                        ),
+                        InkWell(
+                          onTap: () async {
+                            await showOwnerPlanEditorModal(
+                              context,
+                              onSaved: () async {
+                                await _loadOwnerPlans();
+                                if (ctx.mounted) {
                                   setModalState(() {
-                                    selectedCategory = cat;
-                                    final slots = LibraryRateCard.getSlotsForCategory(cat);
-                                    if (slots.isNotEmpty) {
-                                      selectedSlot = slots.first;
+                                    activePlans = _ownerPlans.where((p) => p.isActive).toList();
+                                    if (activePlans.isNotEmpty) {
+                                      selectedPlan = activePlans.last;
+                                      assignDedicatedSeat = selectedPlan!.hasReservedSeat || selectedDuration != '1m';
+                                      feeCtrl.text = selectedPlan!.feeForDuration(selectedDuration).toInt().toString();
                                     }
-                                    if (selectedSlot.isDedicatedSeat || selectedDuration != '1m') {
-                                      assignDedicatedSeat = true;
-                                    }
-                                    feeCtrl.text = selectedSlot.getFeeForDuration(selectedDuration).toInt().toString();
                                   });
                                 }
                               },
+                            );
+                          },
+                          child: const Text(
+                            '+ Add Custom Plan',
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppColors.primary),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    if (!plansFetchTriggered && !loadingPlansInModal)
+                      Builder(
+                        builder: (_) {
+                          plansFetchTriggered = true;
+                          loadingPlansInModal = true;
+                          Future.microtask(() async {
+                            await _loadOwnerPlans();
+                            if (!ctx.mounted) return;
+                            setModalState(() {
+                              loadingPlansInModal = false;
+                              activePlans = _ownerPlans.where((p) => p.isActive).toList();
+                              if (selectedPlan == null && activePlans.isNotEmpty) {
+                                selectedPlan = activePlans.first;
+                                assignDedicatedSeat = selectedPlan!.hasReservedSeat || selectedDuration != '1m';
+                                feeCtrl.text = selectedPlan!.feeForDuration(selectedDuration).toInt().toString();
+                              }
+                            });
+                          });
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+                          );
+                        },
+                      )
+                    else if (loadingPlansInModal)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+                      )
+                    else if (activePlans.isEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.amber50,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.amber200),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'No active plans configured for your library yet.',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.amber800),
+                            ),
+                            const SizedBox(height: 6),
+                            CustomButton(
+                              label: 'Create First Plan Now',
+                              onPressed: () async {
+                                await showOwnerPlanEditorModal(
+                                  context,
+                                  onSaved: () async {
+                                    await _loadOwnerPlans();
+                                    if (ctx.mounted) {
+                                      setModalState(() {
+                                        activePlans = _ownerPlans.where((p) => p.isActive).toList();
+                                        if (activePlans.isNotEmpty) {
+                                          selectedPlan = activePlans.first;
+                                          assignDedicatedSeat = selectedPlan!.hasReservedSeat || selectedDuration != '1m';
+                                          feeCtrl.text = selectedPlan!.feeForDuration(selectedDuration).toInt().toString();
+                                        }
+                                      });
+                                    }
+                                  },
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Column(
+                        children: activePlans.map((plan) {
+                          final isSel = selectedPlan?.id == plan.id;
+                          return InkWell(
+                            onTap: () {
+                              setModalState(() {
+                                selectedPlan = plan;
+                                assignDedicatedSeat = plan.hasReservedSeat || selectedDuration != '1m';
+                                feeCtrl.text = plan.feeForDuration(selectedDuration).toInt().toString();
+                              });
+                            },
+                            borderRadius: BorderRadius.circular(12),
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                              decoration: BoxDecoration(
+                                color: isSel ? AppColors.orange50.withOpacity(0.55) : Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isSel ? AppColors.orange500 : AppColors.slate200,
+                                  width: isSel ? 1.6 : 1.0,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    isSel ? Icons.radio_button_checked : Icons.radio_button_off,
+                                    size: 16,
+                                    color: isSel ? AppColors.orange500 : AppColors.slate400,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                plan.name,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: isSel ? AppColors.slate900 : AppColors.slate800,
+                                                ),
+                                              ),
+                                            ),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: plan.hasReservedSeat ? AppColors.emerald50 : AppColors.slate100,
+                                                borderRadius: BorderRadius.circular(6),
+                                              ),
+                                              child: Text(
+                                                plan.hasReservedSeat ? 'Fixed Seat' : 'Floating',
+                                                style: TextStyle(
+                                                  fontSize: 9,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: plan.hasReservedSeat ? AppColors.emerald700 : AppColors.slate700,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${plan.shiftTiming} · ₹${plan.price1m.toInt()}/mo${plan.hasLocker ? " · Locker" : ""}',
+                                          style: const TextStyle(fontSize: 10.5, color: AppColors.slate500, fontWeight: FontWeight.w600),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           );
                         }).toList(),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    // 2. Choose Shift Timing & Slot Choices
-                    const Text(
-                      '2. CHOOSE SHIFT TIMING & SLOT',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppColors.slate500, letterSpacing: 0.8),
-                    ),
-                    const SizedBox(height: 6),
-                    Column(
-                      children: LibraryRateCard.getSlotsForCategory(selectedCategory).map((slot) {
-                        final isSel = selectedSlot.timing == slot.timing && selectedSlot.planName == slot.planName;
-                        return InkWell(
-                          onTap: () {
-                            setModalState(() {
-                              selectedSlot = slot;
-                              if (slot.isDedicatedSeat || selectedDuration != '1m') {
-                                assignDedicatedSeat = true;
-                              }
-                              feeCtrl.text = slot.getFeeForDuration(selectedDuration).toInt().toString();
-                            });
-                          },
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            margin: const EdgeInsets.only(bottom: 6),
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: isSel ? AppColors.orange50.withOpacity(0.5) : Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: isSel ? AppColors.orange500 : AppColors.slate200,
-                                width: isSel ? 1.6 : 1.0,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  isSel ? Icons.radio_button_checked : Icons.radio_button_off,
-                                  size: 16,
-                                  color: isSel ? AppColors.orange500 : AppColors.slate400,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              slot.displayTiming,
-                                              style: TextStyle(
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.w800,
-                                                color: isSel ? AppColors.slate900 : AppColors.slate800,
-                                              ),
-                                            ),
-                                          ),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                                            decoration: BoxDecoration(
-                                              color: slot.tag.contains('Rush')
-                                                  ? AppColors.rose50
-                                                  : (slot.tag.contains('VIP') ? AppColors.amber50 : AppColors.slate100),
-                                              borderRadius: BorderRadius.circular(6),
-                                            ),
-                                            child: Text(
-                                              slot.tag,
-                                              style: TextStyle(
-                                                fontSize: 9,
-                                                fontWeight: FontWeight.w800,
-                                                color: slot.tag.contains('Rush')
-                                                    ? AppColors.rose600
-                                                    : (slot.tag.contains('VIP') ? AppColors.amber800 : AppColors.slate700),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${slot.planName} · Base ₹${slot.fee1m.toInt()}/mo (${slot.effectiveHourly})',
-                                        style: const TextStyle(fontSize: 10, color: AppColors.slate500, fontWeight: FontWeight.w600),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
                     const SizedBox(height: 12),
 
-                    // 3. Plan Tenure & Long-Term Offers (PDF Section 2)
+                    // 2. Plan Tenure & DB Discounts
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: const [
                         Text(
-                          '3. PLAN TENURE & OFFERS',
+                          '2. PLAN TENURE & OFFERS',
                           style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppColors.slate500, letterSpacing: 0.8),
                         ),
                         Text(
-                          'Long-Term Discount Offers',
+                          'Multi-Month Pack Pricing',
                           style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.emerald600),
                         ),
                       ],
                     ),
                     const SizedBox(height: 6),
                     Row(
-                      children: LibraryRateCard.durationOptions.map((dur) {
+                      children: const [
+                        {'code': '1m', 'label': '1 Month'},
+                        {'code': '3m', 'label': '3 Months'},
+                        {'code': '6m', 'label': '6 Months'},
+                      ].map((dur) {
                         final code = dur['code']!;
                         final isSel = selectedDuration == code;
-                        final feeForDur = selectedSlot.getFeeForDuration(code).toInt();
+                        final feeForDur = selectedPlan?.feeForDuration(code).toInt() ?? 0;
+                        final badge = selectedPlan?.durationBadge(code) ?? 'Standard';
                         return Expanded(
                           child: InkWell(
-                            onTap: () {
-                              setModalState(() {
-                                selectedDuration = code;
-                                if (code != '1m' || selectedSlot.isDedicatedSeat) {
-                                  assignDedicatedSeat = true;
-                                } else {
-                                  assignDedicatedSeat = false;
-                                }
-                                feeCtrl.text = selectedSlot.getFeeForDuration(code).toInt().toString();
-                              });
-                            },
+                            onTap: selectedPlan == null
+                                ? null
+                                : () {
+                                    setModalState(() {
+                                      selectedDuration = code;
+                                      assignDedicatedSeat = selectedPlan!.hasReservedSeat || code != '1m';
+                                      feeCtrl.text = selectedPlan!.feeForDuration(code).toInt().toString();
+                                    });
+                                  },
                             borderRadius: BorderRadius.circular(10),
                             child: Container(
                               margin: const EdgeInsets.symmetric(horizontal: 2),
@@ -6133,15 +6235,15 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                                     decoration: BoxDecoration(
                                       color: isSel ? Colors.white.withOpacity(0.2) : AppColors.emerald50,
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Text(
-                                      dur['sub']!,
+                                      badge,
                                       style: TextStyle(
-                                        fontSize: 8,
+                                        fontSize: 8.5,
                                         fontWeight: FontWeight.w800,
                                         color: isSel ? Colors.white : AppColors.emerald700,
                                       ),
@@ -6149,9 +6251,9 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    '₹$feeForDur',
+                                    feeForDur > 0 ? '₹$feeForDur' : '--',
                                     style: TextStyle(
-                                      fontSize: 10.5,
+                                      fontSize: 11,
                                       fontWeight: FontWeight.w900,
                                       color: isSel ? Colors.white : AppColors.slate900,
                                     ),
@@ -6165,18 +6267,14 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                    // 4. Seat Allocation Rule (PDF Section 3 Rule 3)
+                    // 3. Seat Allocation Rule
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: (selectedDuration != '1m' || selectedSlot.isDedicatedSeat)
-                            ? AppColors.emerald50.withOpacity(0.6)
-                            : AppColors.slate50,
+                        color: assignDedicatedSeat ? AppColors.emerald50.withOpacity(0.6) : AppColors.slate50,
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
-                          color: (selectedDuration != '1m' || selectedSlot.isDedicatedSeat)
-                              ? AppColors.emerald200
-                              : AppColors.slate200,
+                          color: assignDedicatedSeat ? AppColors.emerald200 : AppColors.slate200,
                         ),
                       ),
                       child: Column(
@@ -6185,26 +6283,24 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                           Row(
                             children: [
                               Icon(
-                                (selectedDuration != '1m' || selectedSlot.isDedicatedSeat)
+                                assignDedicatedSeat
                                     ? Icons.workspace_premium_rounded
                                     : Icons.airline_seat_recline_normal_rounded,
                                 size: 15,
-                                color: (selectedDuration != '1m' || selectedSlot.isDedicatedSeat)
-                                    ? AppColors.emerald700
-                                    : AppColors.slate600,
+                                color: assignDedicatedSeat ? AppColors.emerald700 : AppColors.slate600,
                               ),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  (selectedDuration != '1m' || selectedSlot.isDedicatedSeat)
-                                      ? 'FIXED SEAT + PERSONAL LOCKER FREE 🔐'
-                                      : '1-MONTH FLOATING / UNRESERVED SEAT',
+                                  assignDedicatedSeat
+                                      ? ((selectedPlan?.hasLocker ?? false)
+                                          ? 'FIXED SEAT + PERSONAL LOCKER INCLUDED'
+                                          : 'FIXED DEDICATED SEAT ALLOTMENT')
+                                      : 'FLOATING / UNRESERVED SEAT',
                                   style: TextStyle(
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w900,
-                                    color: (selectedDuration != '1m' || selectedSlot.isDedicatedSeat)
-                                        ? AppColors.emerald800
-                                        : AppColors.slate700,
+                                    color: assignDedicatedSeat ? AppColors.emerald800 : AppColors.slate700,
                                     letterSpacing: 0.5,
                                   ),
                                 ),
@@ -6213,14 +6309,14 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            (selectedDuration != '1m' || selectedSlot.isDedicatedSeat)
-                                ? 'Rule 3: Multi-month ($selectedDuration) members get a guaranteed fixed seat number and personal locker included for free!'
-                                : 'Rule 3: 1-Month members sit on unreserved/floating seats during their slot. You can also assign a dedicated seat if preferred.',
+                            assignDedicatedSeat
+                                ? 'Member gets a dedicated fixed seat${(selectedPlan?.hasLocker ?? false) ? " with personal locker included" : ""}.'
+                                : 'Member sits on floating/unreserved seats during their shift.',
                             style: const TextStyle(fontSize: 10, color: AppColors.slate600, height: 1.3),
                           ),
                           const SizedBox(height: 10),
                           DropdownFieldWidget(
-                            label: (selectedDuration != '1m' || selectedSlot.isDedicatedSeat)
+                            label: assignDedicatedSeat
                                 ? 'ALLOT DEDICATED SEAT NUMBER'
                                 : 'ASSIGN SEAT (FLOATING / FLEXI)',
                             value: selectedDesk,
@@ -6235,7 +6331,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                    // 5. Total Fee & Savings Card
+                    // 4. Total Fee & Savings Card
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
@@ -6258,40 +6354,42 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                   ),
                                   const SizedBox(height: 1),
                                   Text(
-                                    selectedSlot.getSavingsPitch(selectedDuration),
+                                    selectedPlan?.savingsPitchFor(selectedDuration) ?? 'Select a plan above',
                                     style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.emerald700),
                                   ),
                                 ],
                               ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(6),
+                              if (selectedPlan != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    '${selectedPlan!.shiftTiming} · ${selectedDuration.toUpperCase()}',
+                                    style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.primary),
+                                  ),
                                 ),
-                                child: Text(
-                                  '${selectedSlot.effectiveHourly} · ${selectedDuration.toUpperCase()}',
-                                  style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.primary),
-                                ),
-                              ),
                             ],
                           ),
                           const SizedBox(height: 8),
                           FormFieldWidget(
                             label: 'EDIT TOTAL FEE (₹)',
-                            placeholder: 'e.g. ${selectedSlot.getFeeForDuration(selectedDuration).toInt()}',
+                            placeholder: 'e.g. ${selectedPlan?.feeForDuration(selectedDuration).toInt() ?? 1000}',
                             controller: feeCtrl,
                             prefix: '₹',
                             keyboardType: TextInputType.number,
                             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                           ),
                           const SizedBox(height: 4),
-                          Text(
-                            selectedDuration == '1m'
-                                ? 'Standard monthly rate: ₹${selectedSlot.fee1m.toInt()}/month'
-                                : 'Effective monthly rate: ₹${selectedSlot.getEffectiveMonthly(selectedDuration).toInt()}/mo (Standard rate was ₹${selectedSlot.fee1m.toInt()}/mo)',
-                            style: const TextStyle(fontSize: 9.5, color: AppColors.slate500, fontWeight: FontWeight.w600),
-                          ),
+                          if (selectedPlan != null)
+                            Text(
+                              selectedDuration == '1m'
+                                  ? 'Standard monthly rate: ₹${selectedPlan!.price1m.toInt()}/month'
+                                  : 'Effective monthly rate: ₹${selectedPlan!.effectiveMonthlyFor(selectedDuration).toInt()}/mo (Standard: ₹${selectedPlan!.price1m.toInt()}/mo)',
+                              style: const TextStyle(fontSize: 9.5, color: AppColors.slate500, fontWeight: FontWeight.w600),
+                            ),
                         ],
                       ),
                     ),
@@ -6305,8 +6403,12 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                       onPressed: isSendingRequest
                           ? () {}
                           : () async {
+                              if (selectedPlan == null) {
+                                setModalState(() => globalError = 'Please select or create a plan first');
+                                return;
+                              }
                               final feeText = feeCtrl.text.trim();
-                              final totalFee = double.tryParse(feeText) ?? selectedSlot.getFeeForDuration(selectedDuration);
+                              final totalFee = double.tryParse(feeText) ?? selectedPlan!.feeForDuration(selectedDuration);
 
                               if (selectedDesk == null || selectedDesk!.isEmpty) {
                                 setModalState(() => globalError = 'Please select a desk number');
@@ -6319,13 +6421,10 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                               });
 
                               final sId = studentData?['studentId']?.toString();
-                              final isFloating = selectedDuration == '1m' && !selectedSlot.isDedicatedSeat;
-                              final planDisplayName = '${selectedSlot.planName}${isFloating ? " (Floating)" : " (Dedicated)"}';
+                              final isFloating = selectedDuration == '1m' && !selectedPlan!.hasReservedSeat;
+                              final planDisplayName = '${selectedPlan!.name}${isFloating ? " (Floating)" : " (Dedicated)"}';
 
-                              int months = 1;
-                              if (selectedDuration == '3m') months = 3;
-                              if (selectedDuration == '6m') months = 6;
-                              if (selectedDuration == '1y' || selectedDuration == '12m') months = 12;
+                              int months = selectedPlan!.monthsForDuration(selectedDuration);
                               final monthlyEquivalent = totalFee / months;
 
                               final res = await ApiService.sendAdmissionRequest(
@@ -6334,7 +6433,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                 fullName: studentData?['fullName']?.toString(),
                                 assignedSeat: selectedDesk!,
                                 planName: planDisplayName,
-                                shiftTiming: selectedSlot.timing,
+                                shiftTiming: selectedPlan!.shiftTiming,
                                 monthlyFee: monthlyEquivalent,
                                 duration: selectedDuration,
                               );
@@ -6346,7 +6445,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
-                                      'Admission request sent to ${studentData?['fullName'] ?? "student"}! ${selectedDesk!} reserved for ${selectedSlot.timing} ($selectedDuration).',
+                                      'Admission request sent to ${studentData?['fullName'] ?? "student"}! ${selectedDesk!} reserved for ${selectedPlan!.shiftTiming} ($selectedDuration).',
                                       style: const TextStyle(fontWeight: FontWeight.w700),
                                     ),
                                     backgroundColor: AppColors.emerald500,

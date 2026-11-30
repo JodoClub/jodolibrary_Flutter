@@ -1755,11 +1755,141 @@ class ApiService {
     }
   }
 
+  /// Get all plans configured by the authenticated owner (active + paused)
+  static Future<ApiResponse<List<Map<String, dynamic>>>> getOwnerPlans() async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/plans');
+      final response = await _client
+          .get(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        final raw = (json['plans'] ?? json['data'] ?? const []) as List<dynamic>;
+        return ApiResponse(
+          success: true,
+          data: raw.whereType<Map<String, dynamic>>().toList(),
+        );
+      }
+      return ApiResponse(
+        success: false,
+        message: json['message']?.toString() ?? 'Failed to load plans',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Create a custom membership/shift plan for the authenticated owner's library
+  static Future<ApiResponse<Map<String, dynamic>>> createOwnerPlan({
+    required String name,
+    String? description,
+    required String shiftTiming,
+    required double price1m,
+    double? price3m,
+    double? price6m,
+    bool hasLocker = false,
+    bool hasReservedSeat = true,
+  }) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/plans');
+      final body = <String, dynamic>{
+        'name': name.trim(),
+        if (description != null && description.trim().isNotEmpty) 'description': description.trim(),
+        'shiftTiming': shiftTiming.trim(),
+        'price1m': price1m,
+        if (price3m != null) 'price3m': price3m,
+        if (price6m != null) 'price6m': price6m,
+        'hasLocker': hasLocker,
+        'hasReservedSeat': hasReservedSeat,
+      };
+      final response = await _client
+          .post(uri, headers: _buildHeaders(token: token), body: jsonEncode(body))
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return ApiResponse(success: true, data: json);
+      }
+      return ApiResponse(
+        success: false,
+        message: json['message']?.toString() ?? 'Failed to create plan',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Update an existing membership/shift plan for the authenticated owner's library
+  static Future<ApiResponse<Map<String, dynamic>>> updateOwnerPlan(
+    String planId, {
+    String? name,
+    String? description,
+    String? shiftTiming,
+    double? price1m,
+    double? price3m,
+    double? price6m,
+    bool? hasLocker,
+    bool? hasReservedSeat,
+    bool? isActive,
+  }) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/plans/$planId');
+      final body = <String, dynamic>{
+        if (name != null) 'name': name.trim(),
+        if (description != null) 'description': description.trim(),
+        if (shiftTiming != null) 'shiftTiming': shiftTiming.trim(),
+        if (price1m != null) 'price1m': price1m,
+        if (price3m != null) 'price3m': price3m,
+        if (price6m != null) 'price6m': price6m,
+        if (hasLocker != null) 'hasLocker': hasLocker,
+        if (hasReservedSeat != null) 'hasReservedSeat': hasReservedSeat,
+        if (isActive != null) 'isActive': isActive,
+      };
+      final response = await _client
+          .put(uri, headers: _buildHeaders(token: token), body: jsonEncode(body))
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        return ApiResponse(success: true, data: json);
+      }
+      return ApiResponse(
+        success: false,
+        message: json['message']?.toString() ?? 'Failed to update plan',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Soft-deactivate a plan for the authenticated owner's library
+  static Future<ApiResponse<Map<String, dynamic>>> deleteOwnerPlan(String planId) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/plans/$planId');
+      final response = await _client
+          .delete(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        return ApiResponse(success: true, data: json);
+      }
+      return ApiResponse(
+        success: false,
+        message: json['message']?.toString() ?? 'Failed to deactivate plan',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
   /// Request or complete student membership renewal
   static Future<ApiResponse<Map<String, dynamic>>> renewMembership({
     required String duration, // '1m' | '3m' | '6m'
     String paymentMethod = 'UPI_QR', // 'UPI_QR' | 'CASH'
     num? amountPaid,
+    String? planId,
     String? idempotencyKey,
   }) async {
     try {
@@ -1773,6 +1903,7 @@ class ApiService {
         'duration': duration,
         'paymentMethod': paymentMethod,
         if (amountPaid != null) 'amountPaid': amountPaid,
+        if (planId != null && planId.isNotEmpty) 'planId': planId,
       };
       final response = await _client
           .post(uri, headers: headers, body: jsonEncode(body))

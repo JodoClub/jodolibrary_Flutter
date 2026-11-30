@@ -4,6 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../models/app_models.dart';
 import '../models/library_business_model.dart';
 import '../models/library_facilities.dart';
+import '../models/library_plan.dart';
 import '../services/api_config.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
@@ -833,10 +834,14 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   Future<Map<String, dynamic>?> _submitRealPlanRenewal({
     required String duration,
     required String paymentMethod,
+    String? planId,
+    num? amountPaid,
   }) async {
     final res = await ApiService.renewMembership(
       duration: duration,
       paymentMethod: paymentMethod,
+      planId: planId,
+      amountPaid: amountPaid,
       idempotencyKey: 'renew-${DateTime.now().millisecondsSinceEpoch}',
     );
     if (!mounted) return null;
@@ -5250,12 +5255,20 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   }
 
   void _openRenewPlanModal() {
-    final monthlyFee = (_activeMembershipData?['monthlyFee'] as num?)?.toDouble() ??
+    final libraryId = (_activeMembershipData?['libraryId'] ?? _activeLibraryModel?.id ?? '').toString().trim();
+    final currentPlanName = (_activeMembershipData?['planName'] ?? '').toString().trim();
+    final fallbackMonthlyFee = (_activeMembershipData?['monthlyFee'] as num?)?.toDouble() ??
         double.tryParse(_activeMembershipData?['monthlyFee']?.toString() ?? '') ??
         (_activeLibraryModel?.monthlyPrice ?? 0.0);
     final seatLabel = (_activeMembershipData?['seatNumber'] ?? _activeMembershipData?['seatLabel'] ?? '').toString().trim();
+
     String selectedPaymentMethod = 'UPI_QR';
     bool isSubmitting = false;
+    bool loadingPlans = libraryId.isNotEmpty;
+    bool fetchTriggered = false;
+    List<LibraryPlanItem> fetchedPlans = [];
+    LibraryPlanItem? selectedPlan;
+    String? plansError;
     Map<String, dynamic>? renewalResult;
     Uint8List? qrBytes;
     bool loadingQr = false;
@@ -5263,39 +5276,78 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
 
     String formatPrice(double val) {
       if (val <= 0) return 'See Invoice';
-      return val == val.roundToDouble() ? '₹${val.toInt()}' : '₹${val.toStringAsFixed(0)}';
+      return LibraryPlanItem.formatInr(val);
     }
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setRenewState) {
-          final plans = [
+          if (libraryId.isNotEmpty && !fetchTriggered) {
+            fetchTriggered = true;
+            Future.microtask(() async {
+              final res = await ApiService.getLibraryPlans(libraryId);
+              if (!ctx.mounted) return;
+              setRenewState(() {
+                loadingPlans = false;
+                if (res.success && res.data != null) {
+                  fetchedPlans = res.data!
+                      .map(LibraryPlanItem.fromJson)
+                      .where((p) => p.isActive)
+                      .toList();
+                  if (fetchedPlans.isNotEmpty) {
+                    selectedPlan = fetchedPlans.firstWhere(
+                      (p) => p.matchesPlanName(currentPlanName),
+                      orElse: () => fetchedPlans.first,
+                    );
+                  }
+                } else {
+                  plansError = res.message;
+                }
+              });
+            });
+          }
+
+          final activePlan = selectedPlan;
+          final effectiveMonthly = activePlan?.price1m ?? fallbackMonthlyFee;
+          final price1m = activePlan?.feeForDuration('1m') ?? effectiveMonthly;
+          final price3m = activePlan?.feeForDuration('3m') ?? (effectiveMonthly * 3 * 0.95);
+          final price6m = activePlan?.feeForDuration('6m') ?? (effectiveMonthly * 6 * 0.90);
+
+          final durationOptions = [
             {
               'id': '1m',
               'title': '1 Month Renewal',
-              'price': formatPrice(monthlyFee),
-              'tag': 'Standard Plan',
-              'detail': '30 Days extension',
+              'amount': price1m,
+              'price': formatPrice(price1m),
+              'tag': activePlan?.durationBadge('1m') ?? 'Standard Plan',
+              'detail': '30 Days · ${activePlan?.shiftTiming ?? (_activeMembershipData?['shiftTiming']?.toString() ?? 'Standard Shift')}',
             },
             {
               'id': '3m',
               'title': '3 Months (Quarterly)',
-              'price': formatPrice(monthlyFee * 3 * 0.95),
-              'tag': 'Save 5%',
-              'detail': '90 Days extension',
+              'amount': price3m,
+              'price': formatPrice(price3m),
+              'tag': activePlan?.durationBadge('3m') ?? 'Save 5%',
+              'detail': '90 Days · ₹${(price3m / 3).round()}/mo effective',
             },
             {
               'id': '6m',
               'title': '6 Months (Semester)',
-              'price': formatPrice(monthlyFee * 6 * 0.90),
-              'tag': 'Save 10%',
-              'detail': '180 Days extension',
+              'amount': price6m,
+              'price': formatPrice(price6m),
+              'tag': activePlan?.durationBadge('6m') ?? 'Save 10%',
+              'detail': '180 Days · ₹${(price6m / 6).round()}/mo effective',
             },
           ];
 
           Future<void> onSubmit() async {
             if (isSubmitting) return;
+            final chosenOpt = durationOptions.firstWhere(
+              (d) => d['id'] == _selectedPlanDuration,
+              orElse: () => durationOptions.first,
+            );
+            final chosenAmount = chosenOpt['amount'] as double;
             setRenewState(() {
               isSubmitting = true;
               qrError = null;
@@ -5303,6 +5355,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
             final data = await _submitRealPlanRenewal(
               duration: _selectedPlanDuration,
               paymentMethod: selectedPaymentMethod,
+              planId: activePlan?.id,
+              amountPaid: chosenAmount > 0 ? chosenAmount : null,
             );
             if (!ctx.mounted) return;
             if (data == null) {
@@ -5433,12 +5487,69 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                       label: 'Done',
                       onPressed: () => Navigator.of(ctx).pop(),
                     ),
+                  ] else if (loadingPlans) ...[
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 28),
+                      child: Center(child: CircularProgressIndicator(color: AppColors.orange500)),
+                    ),
                   ] else ...[
-                    ...plans.map((p) {
-                      final isSel = _selectedPlanDuration == p['id'];
+                    if (fetchedPlans.isNotEmpty) ...[
+                      const Text(
+                        'LIBRARY SHIFT PLAN',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.slate500,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: fetchedPlans.map((plan) {
+                            final isPlanSel = activePlan?.id == plan.id;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(
+                                  '${plan.name} · ${LibraryPlanItem.formatInr(plan.price1m)}/mo',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: isPlanSel ? FontWeight.w800 : FontWeight.w600,
+                                    color: isPlanSel ? Colors.white : AppColors.slate800,
+                                  ),
+                                ),
+                                selected: isPlanSel,
+                                selectedColor: AppColors.slate900,
+                                backgroundColor: AppColors.slate50,
+                                onSelected: (_) => setRenewState(() => selectedPlan = plan),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                      if (activePlan != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          '${activePlan.shiftTiming}${activePlan.hasReservedSeat ? " · Dedicated Seat" : " · Floating Seat"}${activePlan.hasLocker ? " · Locker Included" : ""}',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.slate600),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                    ] else if (plansError != null) ...[
+                      Text(
+                        'Using library base tariff ($plansError)',
+                        style: const TextStyle(fontSize: 10.5, color: AppColors.slate500),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    ...durationOptions.map((p) {
+                      final id = p['id'] as String;
+                      final isSel = _selectedPlanDuration == id;
                       return InkWell(
                         borderRadius: BorderRadius.circular(18),
-                        onTap: () => setRenewState(() => _selectedPlanDuration = p['id']!),
+                        onTap: () => setRenewState(() => _selectedPlanDuration = id),
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 10),
                           padding: const EdgeInsets.all(14),
@@ -5457,7 +5568,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    p['title']!,
+                                    p['title'] as String,
                                     style: const TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w900,
@@ -5465,7 +5576,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                     ),
                                   ),
                                   Text(
-                                    p['price']!,
+                                    p['price'] as String,
                                     style: const TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w900,
@@ -5478,9 +5589,17 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(p['detail']!, style: const TextStyle(fontSize: 10, color: AppColors.slate500)),
+                                  Expanded(
+                                    child: Text(
+                                      p['detail'] as String,
+                                      style: const TextStyle(fontSize: 10, color: AppColors.slate500),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
                                   Text(
-                                    p['tag']!,
+                                    p['tag'] as String,
                                     style: const TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w800,
