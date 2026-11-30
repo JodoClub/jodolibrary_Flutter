@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 class AppColors {
   // Brand Primary (#0f4dd2 - Royal Blue)
   static const Color primary = Color(0xFF0F4DD2);
-  static const Color primaryDark = Color(0xFF0A3EB2);
   static const Color primaryLight = Color(0xFFEEF3FF);
 
   // Brand Secondary (#26b891 - Mint / Teal Green)
@@ -15,7 +14,6 @@ class AppColors {
   // Black & White / Neutrals
   static const Color black = Color(0xFF000000);
   static const Color white = Color(0xFFFFFFFF);
-  static const Color darkCard = Color(0xFF090D16); // Deep rich black for hero cards & dark drawers
 
   // Indigo mappings (mapped to Primary #0F4DD2 and Deep Black for seamless backward compatibility)
   static const Color indigo950 = Color(0xFF090D16); // Deep sleek black/dark container
@@ -29,7 +27,6 @@ class AppColors {
 
   // Orange mappings (re-routed to Primary #0F4DD2 & Secondary #26B891 so all primary CTAs, buttons, and borders update)
   static const Color orange900 = Color(0xFF0A2B7A);
-  static const Color orange800 = Color(0xFF0A3399);
   static const Color orange700 = Color(0xFF0A39A5);
   static const Color orange600 = Color(0xFF0A3EB2);
   static const Color orange500 = Color(0xFF0F4DD2); // Primary #0F4DD2
@@ -69,7 +66,6 @@ class AppColors {
   static const Color amber600 = Color(0xFFD97706);
   static const Color amber500 = Color(0xFFF59E0B);
   static const Color amber400 = Color(0xFFFBBF24);
-  static const Color amber300 = Color(0xFFFCD34D);
   static const Color amber200 = Color(0xFFFDE68A);
   static const Color amber100 = Color(0xFFFEF3C7);
   static const Color amber50 = Color(0xFFFFFBEB);

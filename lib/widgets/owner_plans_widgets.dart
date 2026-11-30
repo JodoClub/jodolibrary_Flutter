@@ -12,6 +12,7 @@ class OwnerPlansCard extends StatelessWidget {
   final VoidCallback onAddPlan;
   final void Function(LibraryPlanItem plan) onEditPlan;
   final Future<void> Function(LibraryPlanItem plan) onToggleActive;
+  final Future<void> Function(LibraryPlanItem plan)? onDeletePlan;
 
   const OwnerPlansCard({
     super.key,
@@ -20,6 +21,7 @@ class OwnerPlansCard extends StatelessWidget {
     required this.onAddPlan,
     required this.onEditPlan,
     required this.onToggleActive,
+    this.onDeletePlan,
   });
 
   @override
@@ -217,6 +219,14 @@ class OwnerPlansCard extends StatelessWidget {
                             constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                             padding: EdgeInsets.zero,
                           ),
+                          if (onDeletePlan != null)
+                            IconButton(
+                              onPressed: () => onDeletePlan!(plan),
+                              tooltip: 'Delete plan',
+                              icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.rose600),
+                              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                              padding: EdgeInsets.zero,
+                            ),
                           Switch.adaptive(
                             value: plan.isActive,
                             activeThumbColor: AppColors.emerald600,

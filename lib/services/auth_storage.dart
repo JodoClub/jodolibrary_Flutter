@@ -139,8 +139,6 @@ class AuthStorage {
     await _setString(_keyStudentPhoto, photoUrl);
   }
 
-  static Future<String?> getStudentPhoto() => _getString(_keyStudentPhoto);
-
   static Future<void> saveStudentProfile({
     required String fullName,
     required String examCategory,
@@ -193,11 +191,8 @@ class AuthStorage {
 
   static Future<String?> getUserName() => _getString(_keyUserName);
 
-  static Future<String?> getUserId() => _getString(_keyUserId);
-
   static Future<void> saveFcmToken(String token) => _setString(_keyFcmToken, token);
   static Future<String?> getFcmToken() => _getString(_keyFcmToken);
-  static Future<void> saveAuthMethod(String method) => _setString(_keyAuthMethod, method);
   static Future<String?> getAuthMethod() => _getString(_keyAuthMethod);
   static Future<void> saveHasPassword(bool hasPassword) =>
       _setString(_keyHasPassword, hasPassword ? 'true' : 'false');

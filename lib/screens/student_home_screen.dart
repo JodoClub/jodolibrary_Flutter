@@ -597,6 +597,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
           if (_hasActiveMembership) {
             final seat = _activeMembershipData?['seatLabel'] ?? 'Desk';
             _activeLibrary = '${_activeLibraryModel!.displayName} ($seat)';
+            final libId = _activeLibraryModel!.id;
+            if (libId.isNotEmpty) {
+              NotificationService.instance.subscribeToLibrary(libId);
+            }
           }
         });
       } else if (mounted) {

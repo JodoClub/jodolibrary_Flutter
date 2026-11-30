@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../models/app_models.dart';
 import 'api_config.dart';
 import 'auth_storage.dart';
+import 'google_auth_service.dart';
 import 'network_service.dart';
 import 'notification_service.dart';
 
@@ -758,30 +759,6 @@ class ApiService {
   // OWNER APIS
   // --------------------------------------------------------------------------
 
-  /// Fetch owner dashboard KPIs
-  static Future<ApiResponse<Map<String, dynamic>>> getOwnerDashboard() async {
-    try {
-      final token = await AuthStorage.getToken();
-      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/dashboard');
-      final response = await _client
-          .get(uri, headers: _buildHeaders(token: token))
-          .timeout(_timeout);
-
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
-      if (response.statusCode == 200) {
-        return ApiResponse(success: true, data: json);
-      } else {
-        return ApiResponse(
-          success: false,
-          code: json['code'] as String?,
-          message: json['message']?.toString(),
-        );
-      }
-    } catch (e) {
-      return ApiResponse(success: false, message: _formatNetworkError(e));
-    }
-  }
-
   /// Fetch floor map seat allocations
   static Future<ApiResponse<Map<String, dynamic>>> getFloorMap({
     String filter = 'all',
@@ -828,50 +805,6 @@ class ApiService {
           success: false,
           code: json['code'] as String?,
           message: json['message']?.toString(),
-        );
-      }
-    } catch (e) {
-      return ApiResponse(success: false, message: _formatNetworkError(e));
-    }
-  }
-
-  /// Onboard / admit new member (legacy / direct walk-in)
-  static Future<ApiResponse<Map<String, dynamic>>> addMember({
-    required String fullName,
-    required String mobile,
-    required String assignedSeat,
-    required double monthlyFee,
-    String duration = '1m',
-    String? planName,
-    String? shiftTiming,
-    String paymentMethod = 'CASH',
-  }) async {
-    try {
-      final token = await AuthStorage.getToken();
-      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/members/add');
-      final body = jsonEncode({
-        'fullName': fullName.trim(),
-        'mobile': mobile.replaceAll(RegExp(r'\D'), ''),
-        'assignedSeat': assignedSeat,
-        'monthlyFee': monthlyFee,
-        'duration': duration,
-        'planName': planName ?? 'Full Day Shift',
-        'shiftTiming': shiftTiming ?? '08:00 AM - 08:00 PM',
-        'paymentMethod': paymentMethod,
-      });
-
-      final response = await _client
-          .post(uri, headers: _buildHeaders(token: token), body: body)
-          .timeout(_timeout);
-
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        return ApiResponse(success: true, data: json);
-      } else {
-        return ApiResponse(
-          success: false,
-          code: json['code'] as String?,
-          message: json['message'] as String? ?? 'Failed to admit member',
         );
       }
     } catch (e) {
@@ -1050,30 +983,6 @@ class ApiService {
         return ApiResponse(
           success: false,
           message: decoded is Map ? decoded['message']?.toString() : 'Failed to fetch removed members',
-        );
-      }
-    } catch (e) {
-      return ApiResponse(success: false, message: _formatNetworkError(e));
-    }
-  }
-
-  /// Get owner entrance standee QR code data
-  static Future<ApiResponse<Map<String, dynamic>>> getStandeeQr() async {
-    try {
-      final token = await AuthStorage.getToken();
-      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/attendance/standee-qr');
-      final response = await _client
-          .get(uri, headers: _buildHeaders(token: token))
-          .timeout(_timeout);
-
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        return ApiResponse(success: true, data: json);
-      } else {
-        return ApiResponse(
-          success: false,
-          code: json['code'] as String?,
-          message: json['message']?.toString(),
         );
       }
     } catch (e) {
@@ -1563,8 +1472,6 @@ class ApiService {
     }
   }
 
-  static Future<ApiResponse<Map<String, dynamic>>> getStudentActiveLibrary() => getActiveLibraryDetails();
-
   /// Get fee collection summary and list of all fee receipts
   static Future<ApiResponse<Map<String, dynamic>>> getOwnerCollections() async {
     try {
@@ -2006,32 +1913,6 @@ class ApiService {
     }
   }
 
-  /// Fetch student payment history / receipts
-  static Future<ApiResponse<List<Map<String, dynamic>>>> getStudentPaymentHistory({int page = 0, int size = 20}) async {
-    try {
-      final token = await AuthStorage.getToken();
-      final uri = Uri.parse('${ApiConfig.baseUrl}/student/payments/history?page=$page&size=$size');
-      final response = await _client
-          .get(uri, headers: _buildHeaders(token: token))
-          .timeout(_timeout);
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body);
-        final list = (decoded is Map<String, dynamic> ? (decoded['payments'] ?? decoded['data'] ?? const []) : decoded) as List;
-        return ApiResponse(
-          success: true,
-          data: list.whereType<Map<String, dynamic>>().toList(),
-        );
-      }
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
-      return ApiResponse(
-        success: false,
-        message: json['message']?.toString() ?? 'Failed to fetch payment history',
-      );
-    } catch (e) {
-      return ApiResponse(success: false, message: _formatNetworkError(e));
-    }
-  }
-
   /// Fetch owner UPI ID & QR payment profile
   static Future<ApiResponse<Map<String, dynamic>>> getOwnerPaymentProfile() async {
     try {
@@ -2209,7 +2090,7 @@ class ApiService {
     }
   }
 
-  /// Logout from backend session
+  /// Logout from backend session and device credentials
   static Future<void> logout() async {
     try {
       final token = await AuthStorage.getToken();
@@ -2217,6 +2098,9 @@ class ApiService {
         final uri = Uri.parse('${ApiConfig.baseUrl}/auth/logout');
         await _client.post(uri, headers: _buildHeaders(token: token)).timeout(const Duration(seconds: 4));
       }
+    } catch (_) {}
+    try {
+      await GoogleAuthService.signOut();
     } catch (_) {}
     await AuthStorage.clearSession();
   }

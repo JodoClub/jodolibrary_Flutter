@@ -180,6 +180,51 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     }
   }
 
+  Future<void> _deleteOwnerPlan(LibraryPlanItem plan) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Delete Plan', style: TextStyle(fontWeight: FontWeight.w700)),
+        content: Text('Are you sure you want to delete "${plan.name}"? This action cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel', style: TextStyle(color: AppColors.slate600)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.rose600),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final res = await ApiService.deleteOwnerPlan(plan.id);
+    if (!mounted) return;
+    if (res.success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Plan deleted successfully'),
+          backgroundColor: AppColors.emerald600,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      await _loadOwnerPlans();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res.message ?? 'Could not delete plan'),
+          backgroundColor: AppColors.rose600,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   Future<void> _loadPaymentProfile() async {
     if (!mounted) return;
     setState(() => _loadingPaymentProfile = true);
@@ -3556,6 +3601,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                   onSaved: _loadOwnerPlans,
                 ),
                 onToggleActive: _toggleOwnerPlanActive,
+                onDeletePlan: _deleteOwnerPlan,
               ),
               const SizedBox(height: 14),
 
