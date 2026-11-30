@@ -21,6 +21,7 @@ import '../widgets/double_back_exit_scope.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/password_reset_sheet.dart';
 import '../widgets/payment_verification_widgets.dart';
+import '../widgets/student_invoices_sheet.dart';
 import '../utils/app_haptics.dart';
 import 'library_details_screen.dart';
 
@@ -2216,6 +2217,18 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                         elevation: 0,
                       ),
                     ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      tooltip: 'Invoices & Receipts',
+                      onPressed: () => showStudentInvoicesModal(context),
+                      icon: const Icon(Icons.receipt_long_rounded, color: Colors.white, size: 18),
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.white.withValues(alpha: 0.18),
+                        padding: const EdgeInsets.all(7),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -2227,6 +2240,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
           ownerPaymentProfile: _enrolledOwnerPaymentProfile,
           paymentRequests: _studentPaymentRequests,
           defaultAmount: monthlyFeeNum,
+          onOpenInvoices: () => showStudentInvoicesModal(context),
           onOpenSubmitPayment: () => showStudentSubmitPaymentModal(
             context,
             defaultAmount: monthlyFeeNum,
@@ -4327,6 +4341,41 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                     _buildProfileRow('Emergency Contact', _emergencyContact.isNotEmpty ? _emergencyContact : 'Not specified'),
                     _buildProfileRow('Gender', _gender.isNotEmpty ? _gender : 'Not specified'),
                     _buildProfileRow('Status', _hasActiveMembership ? 'Active Member' : 'Not Enrolled', isStatus: true),
+                    const SizedBox(height: 12),
+                    const Divider(height: 1, color: AppColors.slate200),
+                    const SizedBox(height: 10),
+                    InkWell(
+                      onTap: () => showStudentInvoicesModal(context),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: AppColors.slate50,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.slate200),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: const [
+                                Icon(Icons.receipt_long_rounded, size: 16, color: AppColors.primary),
+                                SizedBox(width: 8),
+                                Text(
+                                  'My Invoices & Payment Receipts',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.slate800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.slate400),
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -5639,13 +5688,38 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           if (renewalResult!['invoiceNumber'] != null)
-                            Text(
-                              'Invoice: ${renewalResult!['invoiceNumber']}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w900,
-                                color: AppColors.emerald700,
-                              ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Invoice: ${renewalResult!['invoiceNumber']}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w900,
+                                    color: AppColors.emerald700,
+                                  ),
+                                ),
+                                if (renewalResult!['invoiceId'] != null)
+                                  InkWell(
+                                    onTap: () {
+                                      Navigator.of(ctx).pop();
+                                      showStudentInvoiceDetailModal(
+                                        context,
+                                        invoiceId: renewalResult!['invoiceId'].toString(),
+                                        invoiceNumber: renewalResult!['invoiceNumber']?.toString(),
+                                      );
+                                    },
+                                    child: const Text(
+                                      'View Receipt',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.primary,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           const SizedBox(height: 4),
                           Text(
@@ -5682,6 +5756,30 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                           style: const TextStyle(fontSize: 11, color: AppColors.orange600, fontWeight: FontWeight.w700),
                         ),
                       const SizedBox(height: 14),
+                    ],
+                    if (renewalResult!['invoiceId'] != null) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            showStudentInvoiceDetailModal(
+                              context,
+                              invoiceId: renewalResult!['invoiceId'].toString(),
+                              invoiceNumber: renewalResult!['invoiceNumber']?.toString(),
+                            );
+                          },
+                          icon: const Icon(Icons.receipt_long_rounded, size: 16),
+                          label: const Text('View Official Invoice Receipt'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primary,
+                            side: const BorderSide(color: AppColors.primary),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
                     ],
                     CustomButton(
                       label: 'Done',
@@ -5775,12 +5873,30 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                       color: AppColors.slate900,
                                     ),
                                   ),
-                                  Text(
-                                    p['price'] as String,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w900,
-                                      color: AppColors.orange600,
+                                  InkWell(
+                                    onTap: (p['amount'] as double) <= 0
+                                        ? () {
+                                            Navigator.of(ctx).pop();
+                                            showStudentInvoicesModal(context);
+                                          }
+                                        : null,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          p['price'] as String,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w900,
+                                            color: (p['amount'] as double) <= 0 ? AppColors.primary : AppColors.orange600,
+                                            decoration: (p['amount'] as double) <= 0 ? TextDecoration.underline : null,
+                                          ),
+                                        ),
+                                        if ((p['amount'] as double) <= 0) ...[
+                                          const SizedBox(width: 4),
+                                          const Icon(Icons.receipt_long_rounded, size: 14, color: AppColors.primary),
+                                        ],
+                                      ],
                                     ),
                                   ),
                                 ],
@@ -5847,6 +5963,24 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                     CustomButton(
                       label: isSubmitting ? 'Generating Renewal Invoice...' : 'Confirm & Renew Plan',
                       onPressed: isSubmitting ? null : onSubmit,
+                    ),
+                    const SizedBox(height: 12),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          showStudentInvoicesModal(context);
+                        },
+                        icon: const Icon(Icons.receipt_long_rounded, size: 15, color: AppColors.primary),
+                        label: const Text(
+                          'View Past Invoices & Receipts',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ],

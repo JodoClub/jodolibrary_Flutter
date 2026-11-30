@@ -614,6 +614,7 @@ class StudentOwnerPaymentCard extends StatelessWidget {
   final List<Map<String, dynamic>> paymentRequests;
   final num defaultAmount;
   final VoidCallback onOpenSubmitPayment;
+  final VoidCallback? onOpenInvoices;
 
   const StudentOwnerPaymentCard({
     super.key,
@@ -621,6 +622,7 @@ class StudentOwnerPaymentCard extends StatelessWidget {
     required this.paymentRequests,
     required this.defaultAmount,
     required this.onOpenSubmitPayment,
+    this.onOpenInvoices,
   });
 
   @override
@@ -655,9 +657,37 @@ class StudentOwnerPaymentCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          const Text(
-            'Pay Your Library Owner (UPI / Cash)',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Pay Your Library Owner (UPI / Cash)',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
+              ),
+              if (onOpenInvoices != null)
+                InkWell(
+                  onTap: onOpenInvoices,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: const [
+                        Icon(Icons.receipt_long_rounded, size: 14, color: AppColors.primary),
+                        SizedBox(width: 4),
+                        Text(
+                          'Invoices',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 12),
 
@@ -790,6 +820,23 @@ class StudentOwnerPaymentCard extends StatelessWidget {
                 : 'Send Paid Amount (UPI / Cash)',
             onPressed: onOpenSubmitPayment,
           ),
+          if (onOpenInvoices != null) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: onOpenInvoices,
+                icon: const Icon(Icons.receipt_long_rounded, size: 16),
+                label: const Text('View Invoices & Receipts'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: BorderSide(color: AppColors.primary.withValues(alpha: 0.3)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

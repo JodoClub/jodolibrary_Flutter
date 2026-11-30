@@ -2006,6 +2006,32 @@ class ApiService {
     }
   }
 
+  /// Fetch student payment history / receipts
+  static Future<ApiResponse<List<Map<String, dynamic>>>> getStudentPaymentHistory({int page = 0, int size = 20}) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/student/payments/history?page=$page&size=$size');
+      final response = await _client
+          .get(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        final list = (decoded is Map<String, dynamic> ? (decoded['payments'] ?? decoded['data'] ?? const []) : decoded) as List;
+        return ApiResponse(
+          success: true,
+          data: list.whereType<Map<String, dynamic>>().toList(),
+        );
+      }
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      return ApiResponse(
+        success: false,
+        message: json['message']?.toString() ?? 'Failed to fetch payment history',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
   /// Fetch owner UPI ID & QR payment profile
   static Future<ApiResponse<Map<String, dynamic>>> getOwnerPaymentProfile() async {
     try {
