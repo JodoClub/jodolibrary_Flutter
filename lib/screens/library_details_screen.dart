@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/library_business_model.dart';
 import '../models/library_facilities.dart';
+import '../models/library_plan.dart';
 import '../services/api_config.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
@@ -41,6 +42,10 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
   List<dynamic> _seatsList = [];
   Map<String, dynamic>? _selectedSeatForDetails;
   bool _showAllSeats = false;
+
+  // Active Library Plans & Shifts from Backend
+  bool _isLoadingPlans = false;
+  List<LibraryPlanItem> _libraryPlans = [];
 
   String? _resolvePhotoUrl(String? raw) {
     if (raw == null || raw.trim().isEmpty) return null;
@@ -96,8 +101,28 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
     if (widget.libraryId != null && widget.libraryId!.isNotEmpty) {
       _fetchLibraryDetails();
       _fetchSeatAvailability(widget.libraryId!);
+      _fetchLibraryPlans(widget.libraryId!);
     } else if (widget.initialData != null && widget.initialData!.id.isNotEmpty && widget.initialData!.id != 'default') {
       _fetchSeatAvailability(widget.initialData!.id);
+      _fetchLibraryPlans(widget.initialData!.id);
+    }
+  }
+
+  Future<void> _fetchLibraryPlans(String libId) async {
+    if (libId.isEmpty || libId == 'default') return;
+    setState(() => _isLoadingPlans = true);
+    try {
+      final res = await ApiService.getLibraryPlans(libId);
+      if (res.success && res.data != null && mounted) {
+        setState(() {
+          _libraryPlans = res.data!.map((m) => LibraryPlanItem.fromJson(m)).toList();
+          _isLoadingPlans = false;
+        });
+      } else if (mounted) {
+        setState(() => _isLoadingPlans = false);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingPlans = false);
     }
   }
 
@@ -131,6 +156,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
           _isLoading = false;
         });
         _fetchSeatAvailability(_library.id);
+        _fetchLibraryPlans(_library.id);
       } else if (mounted) {
         setState(() {
           _isLoading = false;
@@ -710,7 +736,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                           ),
                           const SizedBox(height: 14),
                         ],
-                        // Header Card: Name, Branch, Rating & Badges
+                        // Header Card: Name, Branch & Operational Badges
                         _buildHeaderCard(),
 
                         const SizedBox(height: 14),
@@ -886,29 +912,6 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                   ],
                 ),
               ),
-              if (_library.rating > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppColors.indigo950,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
-                      const SizedBox(width: 4),
-                      Text(
-                        _library.rating.toStringAsFixed(1),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -918,12 +921,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              _buildBadge(
-                icon: Icons.check_circle_rounded,
-                text: 'Verified Study Space',
-                bgColor: AppColors.emerald50,
-                textColor: AppColors.emerald600,
-              ),
+              _buildOperationalStatusBadge(),
               if (_library.timing.trim().isNotEmpty)
                 _buildBadge(
                   icon: Icons.access_time_filled_rounded,
@@ -942,6 +940,38 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildOperationalStatusBadge() {
+    final availableSeats = _seatsSummary?['availableSeats'] as int?;
+    if (availableSeats != null && availableSeats > 0) {
+      return _buildBadge(
+        icon: Icons.how_to_reg_rounded,
+        text: 'Direct Admission Open ($availableSeats Vacant)',
+        bgColor: AppColors.emerald50,
+        textColor: AppColors.emerald700,
+      );
+    } else if (availableSeats != null && availableSeats == 0 && (_seatsSummary?['totalSeats'] as int? ?? 0) > 0) {
+      return _buildBadge(
+        icon: Icons.event_seat_rounded,
+        text: 'Full Capacity',
+        bgColor: AppColors.amber50,
+        textColor: AppColors.amber800,
+      );
+    } else if (_library.totalSeats > 0) {
+      return _buildBadge(
+        icon: Icons.how_to_reg_rounded,
+        text: 'Admissions Open (${_library.totalSeats} Desks)',
+        bgColor: AppColors.emerald50,
+        textColor: AppColors.emerald700,
+      );
+    }
+    return _buildBadge(
+      icon: Icons.local_library_rounded,
+      text: 'Active JodoLibrary Hub',
+      bgColor: AppColors.emerald50,
+      textColor: AppColors.emerald700,
     );
   }
 
@@ -1214,7 +1244,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${allFacs.length} Verified Amenities for Students',
+                        '${allFacs.length} Amenities Configured for Students',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -1302,12 +1332,12 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
             .map((id) => LibraryFacilitiesCatalog.findById(id) ?? LibraryFacility(
                   id: id,
                   name: LibraryFacilitiesCatalog.getName(id),
-                  description: 'Verified facility provided by library',
+                  description: 'Amenity provided by library',
                   icon: Icons.check_circle_outline_rounded,
                   category: 'General',
                 ))
             .toList()
-        : LibraryFacilitiesCatalog.all.take(16).toList();
+        : <LibraryFacility>[];
 
     final displayFacs = facilities.length > 8 ? facilities.take(8).toList() : facilities;
 
@@ -1345,7 +1375,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  '${facilities.length} Verified',
+                  '${facilities.length} Amenities',
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
@@ -1361,73 +1391,89 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
             style: TextStyle(fontSize: 12, color: AppColors.slate500),
           ),
           const SizedBox(height: 18),
-          // 4-Column Grid with Circular Icon at Top and Label Directly Below
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: displayFacs.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 4,
-              mainAxisSpacing: 14,
-              crossAxisSpacing: 8,
-              mainAxisExtent: 82,
-            ),
-            itemBuilder: (context, idx) {
-              final fac = displayFacs[idx];
-              return InkWell(
-                onTap: () => _showAllFacilitiesModal(facilities),
-                borderRadius: BorderRadius.circular(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryLight,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppColors.primary.withValues(alpha: 0.3),
-                          width: 1.5,
+          if (facilities.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Center(
+                child: Text(
+                  'No specific amenities listed yet by the library owner.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.slate500,
+                  ),
+                ),
+              ),
+            )
+          else ...[
+            // 4-Column Grid with Circular Icon at Top and Label Directly Below
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: displayFacs.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                mainAxisSpacing: 14,
+                crossAxisSpacing: 8,
+                mainAxisExtent: 82,
+              ),
+              itemBuilder: (context, idx) {
+                final fac = displayFacs[idx];
+                return InkWell(
+                  onTap: () => _showAllFacilitiesModal(facilities),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryLight,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.3),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Icon(fac.icon, size: 22, color: AppColors.primary),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _getShortFacilityName(fac.name),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.slate800,
+                          height: 1.15,
                         ),
                       ),
-                      child: Icon(fac.icon, size: 22, color: AppColors.primary),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _getShortFacilityName(fac.name),
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.slate800,
-                        height: 1.15,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          if (facilities.length > 8) ...[
-            const SizedBox(height: 14),
-            OutlinedButton.icon(
-              onPressed: () => _showAllFacilitiesModal(facilities),
-              icon: const Icon(Icons.grid_view_rounded, size: 16),
-              label: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('View All Available Facilities (${facilities.length})'),
-              ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.primary,
-                side: BorderSide(color: AppColors.primary.withValues(alpha: 0.3)),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                minimumSize: const Size(double.infinity, 44),
-              ),
+                    ],
+                  ),
+                );
+              },
             ),
+            if (facilities.length > 8) ...[
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: () => _showAllFacilitiesModal(facilities),
+                icon: const Icon(Icons.grid_view_rounded, size: 16),
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('View All Available Facilities (${facilities.length})'),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: BorderSide(color: AppColors.primary.withValues(alpha: 0.3)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  minimumSize: const Size(double.infinity, 44),
+                ),
+              ),
+            ],
           ],
         ],
       ),
@@ -1701,7 +1747,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                   ),
                 ],
               ),
-              if (_isLoadingSeats)
+              if (_isLoadingSeats || _isLoadingPlans)
                 const SizedBox(
                   width: 14,
                   height: 14,
@@ -1729,6 +1775,83 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
               ),
             ],
           ),
+          if (_libraryPlans.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.slate50,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.slate200),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: const [
+                      Icon(Icons.workspace_premium_rounded, size: 14, color: AppColors.primary),
+                      SizedBox(width: 6),
+                      Text(
+                        'Shift Plans & Rates',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.slate900,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ..._libraryPlans.where((p) => p.isActive).map((p) => Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    p.name,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.slate800,
+                                    ),
+                                  ),
+                                  Text(
+                                    p.shiftTiming,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w500,
+                                      color: AppColors.slate500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryLight,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '₹${p.price1m.toInt()}/mo',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
 
           // Live Seat Vacancy Badges
@@ -1994,7 +2117,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                         border: Border.all(color: AppColors.slate300),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.04),
+                            color: Colors.black.withValues(alpha: 0.04),
                             blurRadius: 8,
                             offset: const Offset(0, 2),
                           ),
@@ -2091,7 +2214,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                                               ? (shiftTiming != null && shiftTiming.isNotEmpty
                                                   ? 'Reserved for: $shiftTiming'
                                                   : 'Admission Offer Pending')
-                                              : 'Vacant · Open for All Shifts (Full Day / Morning / Evening)'),
+                                              : _getVacantSeatShiftText()),
                                       style: const TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w700,
@@ -2101,6 +2224,39 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                                   ),
                                 ],
                               ),
+                              if (!isOcc && !isRes && _libraryPlans.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: _libraryPlans
+                                      .where((p) => p.isActive)
+                                      .map((p) => Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.emerald50,
+                                              borderRadius: BorderRadius.circular(6),
+                                              border: Border.all(color: AppColors.emerald200),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(Icons.schedule_rounded, size: 10, color: AppColors.emerald700),
+                                                const SizedBox(width: 3),
+                                                Text(
+                                                  '${p.name} · ${p.shiftTiming} (₹${p.price1m.toInt()}/mo)',
+                                                  style: const TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: AppColors.emerald800,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ))
+                                      .toList(),
+                                ),
+                              ],
                               if (isOcc && (planName != null || validTill != null)) ...[
                                 const SizedBox(height: 4),
                                 Row(
@@ -2166,5 +2322,21 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
         ),
       ],
     );
+  }
+
+  String _getVacantSeatShiftText() {
+    final activePlans = _libraryPlans.where((p) => p.isActive).toList();
+    if (activePlans.isNotEmpty) {
+      final names = activePlans.map((p) => p.name).toList();
+      if (names.length <= 2) {
+        return 'Vacant · Open for ${activePlans.map((p) => '${p.name} (${p.shiftTiming})').join(' / ')}';
+      } else {
+        return 'Vacant · Open for All Shifts (${names.join(' / ')})';
+      }
+    }
+    if (_library.timing.trim().isNotEmpty) {
+      return 'Vacant · Open during ${_library.timing}';
+    }
+    return 'Vacant · Open for Enrollment';
   }
 }

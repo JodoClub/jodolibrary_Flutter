@@ -47,5 +47,54 @@ void main() {
       expect(plan.discountPercentFor('3m'), 5);
       expect(plan.discountPercentFor('6m'), 10);
     });
+
+    test('extracts active shift descriptions for dynamic vacant seat label', () {
+      final plans = [
+        const LibraryPlanItem(
+          id: 'p1',
+          libraryId: 'l1',
+          name: 'Morning Shift',
+          description: '',
+          shiftTiming: '06:00 AM - 02:00 PM',
+          price1m: 800,
+          price3m: 2280,
+          price6m: 4320,
+          hasLocker: false,
+          hasReservedSeat: false,
+          isActive: true,
+        ),
+        const LibraryPlanItem(
+          id: 'p2',
+          libraryId: 'l1',
+          name: 'Evening Shift',
+          description: '',
+          shiftTiming: '02:00 PM - 10:00 PM',
+          price1m: 800,
+          price3m: 2280,
+          price6m: 4320,
+          hasLocker: false,
+          hasReservedSeat: false,
+          isActive: true,
+        ),
+        const LibraryPlanItem(
+          id: 'p3',
+          libraryId: 'l1',
+          name: 'Archived Plan',
+          description: '',
+          shiftTiming: '10:00 PM - 06:00 AM',
+          price1m: 500,
+          price3m: 1500,
+          price6m: 3000,
+          hasLocker: false,
+          hasReservedSeat: false,
+          isActive: false,
+        ),
+      ];
+
+      final active = plans.where((p) => p.isActive).toList();
+      expect(active.length, 2);
+      expect(active.map((p) => '${p.name} (${p.shiftTiming})').join(' / '),
+          'Morning Shift (06:00 AM - 02:00 PM) / Evening Shift (02:00 PM - 10:00 PM)');
+    });
   });
 }
