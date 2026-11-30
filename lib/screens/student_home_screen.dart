@@ -920,6 +920,37 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   String _getMonthAbbr(int month) => (month >= 1 && month <= 12) ? _monthAbbrs[month - 1] : '';
   String _getWeekdayName(int weekday) => (weekday >= 1 && weekday <= 7) ? _weekdayNames[weekday - 1] : '';
 
+  bool _isLibraryWeeklyOffDay(DateTime date, [String? overrideOperatingDays]) {
+    final op = (overrideOperatingDays ??
+            _activeLibraryModel?.operatingDays ??
+            _activeLibraryData?['operatingDays']?.toString() ??
+            '')
+        .trim()
+        .toLowerCase();
+    if (op.isEmpty) return false;
+    if (op.contains('365') ||
+        op.contains('all 7') ||
+        op.contains('mon - sun') ||
+        op.contains('mon-sun') ||
+        op.contains('everyday')) {
+      return false;
+    }
+    if (op.contains('weekdays') || op.contains('mon - fri') || op.contains('mon-fri')) {
+      return date.weekday == DateTime.saturday || date.weekday == DateTime.sunday;
+    }
+    if (op.contains('mon - sat') ||
+        op.contains('mon-sat') ||
+        (op.contains('sunday') && (op.contains('closed') || op.contains('off')))) {
+      return date.weekday == DateTime.sunday;
+    }
+    return false;
+  }
+
+  String _weeklyOffNoteForDate(DateTime date) {
+    final dayName = _getWeekdayName(date.weekday);
+    return dayName.isNotEmpty ? '$dayName · Weekly Off' : 'Weekly Off';
+  }
+
   void _initDefaultCalendarAndWeekly() {
     final now = DateTime.now();
     final year = now.year;
@@ -932,21 +963,26 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
 
     _calendarDays = List.generate(daysInMonth, (i) {
       final day = i + 1;
-      final isSunday = DateTime(year, month, day).weekday == DateTime.sunday;
+      final date = DateTime(year, month, day);
+      final isWeeklyOff = _isLibraryWeeklyOffDay(date);
       if (day == now.day) {
         return CalendarDayInfo(
           day: day,
-          status: _isCheckedIn ? 'present' : 'upcoming',
+          status: _isCheckedIn ? 'present' : (isWeeklyOff ? 'holiday' : 'upcoming'),
           inTime: _isCheckedIn ? _checkInTime : null,
           outTime: _isCheckedIn ? 'Active (Inside)' : null,
           hours: _isCheckedIn ? 'In Progress' : null,
-          note: _isCheckedIn ? 'Today · Active Inside' : 'Today',
+          note: _isCheckedIn
+              ? 'Today · Active Inside'
+              : (isWeeklyOff ? _weeklyOffNoteForDate(date) : 'Today'),
         );
       }
       return CalendarDayInfo(
         day: day,
-        status: isSunday ? 'holiday' : (day < now.day ? 'absent' : 'upcoming'),
-        note: isSunday ? 'Sunday · Weekly Off' : (day < now.day ? 'No Log Recorded' : 'Scheduled Shift'),
+        status: isWeeklyOff ? 'holiday' : (day < now.day ? 'absent' : 'upcoming'),
+        note: isWeeklyOff
+            ? _weeklyOffNoteForDate(date)
+            : (day < now.day ? 'No Log Recorded' : 'Scheduled Shift'),
       );
     });
 
@@ -989,6 +1025,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
       if (attRes.success && attRes.data != null && mounted) {
         final data = attRes.data!;
         final monthStr = data['month']?.toString() ?? '${_getMonthName(currentMonth)} $currentYear';
+        final serverOperatingDays = data['operatingDays']?.toString();
         final summary = data['summary'] as Map<String, dynamic>? ?? {};
         final rawDays = (data['days'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? [];
 
@@ -1005,7 +1042,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
         final newCalendarDays = <CalendarDayInfo>[];
         for (int d = 1; d <= daysInMonth; d++) {
           final dayDate = DateTime(currentYear, currentMonth, d);
-          final isSunday = dayDate.weekday == DateTime.sunday;
+          final isWeeklyOff = _isLibraryWeeklyOffDay(dayDate, serverOperatingDays);
           final isToday = d == now.day;
           final isPast = d < now.day;
 
@@ -1032,14 +1069,14 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
           } else if (isPast) {
             newCalendarDays.add(CalendarDayInfo(
               day: d,
-              status: isSunday ? 'holiday' : 'absent',
-              note: isSunday ? 'Sunday · Weekly Off' : 'No Log Recorded',
+              status: isWeeklyOff ? 'holiday' : 'absent',
+              note: isWeeklyOff ? _weeklyOffNoteForDate(dayDate) : 'No Log Recorded',
             ));
           } else {
             newCalendarDays.add(CalendarDayInfo(
               day: d,
-              status: isSunday ? 'holiday' : 'upcoming',
-              note: isSunday ? 'Sunday · Library Maintenance' : 'Scheduled Shift',
+              status: isWeeklyOff ? 'holiday' : 'upcoming',
+              note: isWeeklyOff ? _weeklyOffNoteForDate(dayDate) : 'Scheduled Shift',
             ));
           }
         }
@@ -2609,12 +2646,15 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
           const SizedBox(height: 12),
 
           // Legend
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
             children: [
               _LegendItem(color: AppColors.emerald500, label: 'Present: $_presentDaysCount Days'),
               _LegendItem(color: AppColors.rose500, label: 'Absent: $_absentDaysCount Days'),
               _LegendItem(color: AppColors.amber500, label: 'Half-day: $_halfDaysCount Days'),
+              if (_holidaysCount > 0)
+                _LegendItem(color: AppColors.slate400, label: 'Holiday: $_holidaysCount Days'),
             ],
           ),
         ],
