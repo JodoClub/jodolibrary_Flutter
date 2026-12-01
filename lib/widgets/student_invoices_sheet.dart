@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/student_invoice.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/receipt_pdf_service.dart';
 import '../utils/safe_url.dart';
 
 /// Opens the list of student invoices and payment history receipts in a modal bottom sheet.
@@ -543,6 +544,38 @@ class _StudentInvoiceDetailDialogState extends State<_StudentInvoiceDetailDialog
     }
   }
 
+  Future<void> _downloadReceiptPdf(StudentInvoiceDetail detail) async {
+    try {
+      await ReceiptPdfService.printOrSavePdf(FeeReceiptData.fromStudentInvoice(detail));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open PDF save/print dialog on this device')),
+        );
+      }
+    }
+  }
+
+  Future<void> _shareReceiptPdf(StudentInvoiceDetail detail) async {
+    try {
+      await ReceiptPdfService.sharePdf(FeeReceiptData.fromStudentInvoice(detail));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not share PDF on this device')),
+        );
+      }
+    }
+  }
+
+  Future<void> _shareReceiptOnWhatsApp(StudentInvoiceDetail detail) async {
+    final receipt = FeeReceiptData.fromStudentInvoice(detail);
+    final ok = await ReceiptPdfService.launchWhatsAppReceipt(receipt, targetStudentPhone: false);
+    if (!ok && mounted) {
+      _copyToClipboard(ReceiptPdfService.buildWhatsAppReceiptText(receipt), 'Receipt summary');
+    }
+  }
+
   void _copyToClipboard(String text, String label) {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
@@ -869,44 +902,74 @@ class _StudentInvoiceDetailDialogState extends State<_StudentInvoiceDetailDialog
           const SizedBox(height: 14),
         ],
 
-        // Action Buttons
+        // Action Buttons (PDF Save/Share + WhatsApp + Done)
         Row(
           children: [
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: () {
-                  final text = 'JodoLibrary Receipt\n'
-                      'Invoice: ${detail.invoiceNumber}\n'
-                      'Library: ${detail.libraryName}\n'
-                      'Student: ${detail.studentName}\n'
-                      'Plan: ${detail.title}\n'
-                      'Amount Billed: ₹${detail.amountDue.toInt()}\n'
-                      'Paid: ₹${detail.amountPaid.toInt()}\n'
-                      'Balance: ₹${detail.balance.toInt()}\n'
-                      'Status: $statusLabel';
-                  _copyToClipboard(text, 'Receipt summary');
-                },
-                icon: const Icon(Icons.share_outlined, size: 15),
-                label: const Text('Share Receipt'),
+                onPressed: () => _downloadReceiptPdf(detail),
+                icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
+                label: const Text('Save PDF', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.slate700,
+                  foregroundColor: AppColors.indigo950,
                   side: const BorderSide(color: AppColors.slate300),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   padding: const EdgeInsets.symmetric(vertical: 11),
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(context),
+              child: ElevatedButton.icon(
+                onPressed: () => _shareReceiptPdf(detail),
+                icon: const Icon(Icons.share_rounded, size: 15),
+                label: const Text('Share PDF', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   padding: const EdgeInsets.symmetric(vertical: 11),
                 ),
-                child: const Text('Done'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _shareReceiptOnWhatsApp(detail),
+                icon: const Icon(Icons.chat_rounded, size: 15, color: AppColors.emerald700),
+                label: const Text(
+                  'WhatsApp',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.emerald700),
+                ),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: AppColors.emerald200),
+                  backgroundColor: AppColors.emerald50,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Copy Receipt Summary',
+              onPressed: () {
+                final receipt = FeeReceiptData.fromStudentInvoice(detail);
+                _copyToClipboard(ReceiptPdfService.buildWhatsAppReceiptText(receipt), 'Receipt summary');
+              },
+              icon: const Icon(Icons.copy_rounded, size: 18, color: AppColors.slate600),
+            ),
+            Expanded(
+              child: TextButton(
+                onPressed: () => Navigator.pop(context),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.slate700,
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+                child: const Text('Close', style: TextStyle(fontWeight: FontWeight.w800)),
               ),
             ),
           ],

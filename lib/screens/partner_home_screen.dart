@@ -13,10 +13,12 @@ import '../services/api_service.dart';
 import '../services/auth_storage.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/receipt_pdf_service.dart';
 import '../utils/safe_url.dart';
 import '../utils/app_haptics.dart';
 import '../widgets/double_back_exit_scope.dart';
 import '../widgets/custom_button.dart';
+import '../widgets/digital_receipt_sheet.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/owner_announcements_page.dart';
 import '../widgets/owner_plans_widgets.dart';
@@ -7428,188 +7430,298 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     );
   }
 
+  FeeReceiptData _buildReceiptForCollection(FeeCollectionItem col) {
+    MemberInfo? matchedMember;
+    for (final m in _members) {
+      if (m.id == col.studentId) {
+        matchedMember = m;
+        break;
+      }
+    }
+    final libTitle = _libraryName.trim().isNotEmpty && _libraryName != 'Loading library...'
+        ? _libraryName
+        : (_businessProfile?.displayName ?? 'JodoLibrary Partner Hub');
+    final addrParts = <String>[
+      if (_address.trim().isNotEmpty) _address.trim(),
+      if (_city.trim().isNotEmpty) _city.trim(),
+    ];
+    return FeeReceiptData.fromFeeCollection(
+      col,
+      libraryName: libTitle,
+      libraryAddress: addrParts.isNotEmpty ? addrParts.join(', ') : null,
+      fallbackPhone: matchedMember?.phone,
+    );
+  }
+
+  Future<void> _sendFeeReceiptOnWhatsApp(FeeCollectionItem col) async {
+    final receipt = _buildReceiptForCollection(col);
+    final launched = await ReceiptPdfService.launchWhatsAppReceipt(receipt, targetStudentPhone: true);
+    if (!launched && mounted) {
+      await Clipboard.setData(ClipboardData(text: ReceiptPdfService.buildWhatsAppReceiptText(receipt)));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('WhatsApp unavailable — receipt copied to clipboard.'),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: AppColors.indigo950,
+          ),
+        );
+      }
+    }
+  }
+
   Widget _buildReceiptCard(FeeCollectionItem col) {
     final isRemoved = _isCollectionFromRemovedMember(col);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.slate50,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.slate200),
+    return InkWell(
+      onTap: () => showDigitalReceiptPreviewSheet(
+        context,
+        receipt: _buildReceiptForCollection(col),
+        targetStudentOnWhatsApp: true,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: isRemoved ? AppColors.slate200 : AppColors.emerald50,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: isRemoved ? AppColors.slate300 : AppColors.emerald200),
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.slate50,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.slate200),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: isRemoved ? AppColors.slate200 : AppColors.emerald50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: isRemoved ? AppColors.slate300 : AppColors.emerald200),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                isRemoved ? Icons.person_off_rounded : Icons.receipt_rounded,
+                size: 20,
+                color: isRemoved ? AppColors.slate600 : AppColors.emerald600,
+              ),
             ),
-            alignment: Alignment.center,
-            child: Icon(
-              isRemoved ? Icons.person_off_rounded : Icons.receipt_rounded,
-              size: 20,
-              color: isRemoved ? AppColors.slate600 : AppColors.emerald600,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              col.studentName,
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w900,
-                                color: AppColors.slate900,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                            decoration: BoxDecoration(
-                              color: isRemoved ? AppColors.slate200 : AppColors.emerald50,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              isRemoved ? 'Removed' : 'Active',
-                              style: TextStyle(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                                color: isRemoved ? AppColors.slate600 : AppColors.emerald700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      '₹${col.collectedAmount.toInt()}',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        color: isRemoved ? AppColors.slate700 : AppColors.emerald700,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    Text(
-                      col.seatLabel ?? 'Desk',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.indigo950,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Text('·', style: TextStyle(color: AppColors.slate400)),
-                    const SizedBox(width: 6),
-                    Text(
-                      '📅 ${col.collectionDate}',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.slate600,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.indigo50,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            col.paymentMode,
-                            style: const TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.indigo950,
-                            ),
-                          ),
-                        ),
-                        if (col.originalAmount > col.collectedAmount) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            '(Orig: ₹${col.originalAmount.toInt()})',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              color: AppColors.slate400,
-                              decoration: TextDecoration.lineThrough,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    // Edit Button (Amount and Date only - NO delete)
-                    InkWell(
-                      onTap: () => _openEditCollectionModal(col),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.slate200),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Row(
                           children: [
-                            Icon(Icons.edit_outlined, size: 12, color: AppColors.slate600),
-                            SizedBox(width: 4),
-                            Text(
-                              'Edit',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.slate700,
+                            Flexible(
+                              child: Text(
+                                col.studentName,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppColors.slate900,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: isRemoved ? AppColors.slate200 : AppColors.emerald50,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                isRemoved ? 'Removed' : 'Active',
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                  color: isRemoved ? AppColors.slate600 : AppColors.emerald700,
+                                ),
                               ),
                             ),
                           ],
                         ),
                       ),
+                      Text(
+                        '₹${col.collectedAmount.toInt()}',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          color: isRemoved ? AppColors.slate700 : AppColors.emerald700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          col.seatLabel ?? 'Desk',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.indigo950,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Text('·', style: TextStyle(color: AppColors.slate400)),
+                      const SizedBox(width: 6),
+                      Text(
+                        '📅 ${col.collectionDate}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.slate600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.indigo50,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                col.paymentMode,
+                                style: const TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.indigo950,
+                                ),
+                              ),
+                            ),
+                            if (col.originalAmount > col.collectedAmount)
+                              Text(
+                                '(Orig: ₹${col.originalAmount.toInt()})',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  color: AppColors.slate400,
+                                  decoration: TextDecoration.lineThrough,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          InkWell(
+                            onTap: () => showDigitalReceiptPreviewSheet(
+                              context,
+                              receipt: _buildReceiptForCollection(col),
+                              targetStudentOnWhatsApp: true,
+                            ),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryLight,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: AppColors.indigo200),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.picture_as_pdf_rounded, size: 12, color: AppColors.primary),
+                                  SizedBox(width: 3),
+                                  Text(
+                                    'PDF',
+                                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.primary),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          InkWell(
+                            onTap: () => _sendFeeReceiptOnWhatsApp(col),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.emerald50,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: AppColors.emerald200),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.chat_rounded, size: 12, color: AppColors.emerald700),
+                                  SizedBox(width: 3),
+                                  Text(
+                                    'WA',
+                                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.emerald700),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          InkWell(
+                            onTap: () => _openEditCollectionModal(col),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: AppColors.slate200),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.edit_outlined, size: 12, color: AppColors.slate600),
+                                  SizedBox(width: 3),
+                                  Text(
+                                    'Edit',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.slate700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  if (col.remarks != null && col.remarks!.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Note: ${col.remarks!}',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontStyle: FontStyle.italic,
+                        color: AppColors.slate500,
+                      ),
                     ),
                   ],
-                ),
-                if (col.remarks != null && col.remarks!.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    'Note: ${col.remarks!}',
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontStyle: FontStyle.italic,
-                      color: AppColors.slate500,
-                    ),
-                  ),
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
