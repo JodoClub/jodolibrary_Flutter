@@ -363,10 +363,10 @@ class ApiService {
         'ownerName': ownerName.trim(),
         'libraryName': libraryName.trim(),
         'address': address.trim(),
-        'city': city?.trim().isNotEmpty == true ? city!.trim() : 'Patna',
+        if (city != null && city.trim().isNotEmpty) 'city': city.trim(),
         'totalSeats': totalSeats,
-        'latitude': latitude ?? 25.6093,
-        'longitude': longitude ?? 85.1376,
+        'latitude': ?latitude,
+        'longitude': ?longitude,
         if (state != null && state.trim().isNotEmpty) 'state': state.trim(),
         if (pincode != null && pincode.trim().isNotEmpty) 'pincode': pincode.trim(),
         if (district != null && district.trim().isNotEmpty) 'district': district.trim(),
@@ -421,8 +421,8 @@ class ApiService {
               ownerName: user['name']?.toString() ?? '',
               libraryName: profile['name']?.toString() ?? '',
               address: profile['address']?.toString() ?? '',
-              city: profile['city']?.toString() ?? 'Patna',
-              totalSeats: profile['totalSeats'] is int ? profile['totalSeats'] as int : 60,
+              city: profile['city']?.toString() ?? '',
+              totalSeats: (profile['totalSeats'] as num?)?.toInt() ?? 0,
               ownerPhoto: avatarUrl,
             );
             if (avatarUrl != null && avatarUrl.trim().isNotEmpty) {
@@ -431,9 +431,9 @@ class ApiService {
           } else if (role == UserRole.student && profile != null) {
             await AuthStorage.saveStudentProfile(
               fullName: user['name']?.toString() ?? '',
-              examCategory: profile['examCategory']?.toString() ?? 'UPSC / Civil Services',
+              examCategory: profile['examCategory']?.toString() ?? '',
               emergencyContact: profile['emergencyContact']?.toString() ?? '',
-              gender: profile['gender']?.toString() ?? 'Other',
+              gender: profile['gender']?.toString() ?? '',
               studentCode: profile['code']?.toString(),
             );
           }

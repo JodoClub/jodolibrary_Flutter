@@ -99,15 +99,6 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
 
     _photos = List<String>.from(p.photos);
     _selectedFacilities = Set<String>.from(p.amenities);
-
-    if (_selectedFacilities.isEmpty) {
-      // Default initial amenities
-      _selectedFacilities = {
-        'wifi', 'ac', 'ro_water', 'power_backup', 'lockers', 'ergonomic_chairs',
-        'charging_points', 'cctv', 'biometric', 'open_24_7', 'silent_zone',
-        'dining_area', 'newspapers', 'book_bank', 'washrooms', 'two_wheeler_parking',
-      };
-    }
   }
 
   String? _resolvePhotoUrl(String? raw) {
@@ -332,8 +323,8 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
       rating: widget.initialProfile.rating,
       photos: _photos,
       googleMapsUrl: _mapsCtrl.text.trim().isNotEmpty ? _mapsCtrl.text.trim() : null,
-      timing: _timingCtrl.text.trim().isNotEmpty ? _timingCtrl.text.trim() : '24 Hours Open (24×7)',
-      operatingDays: _daysCtrl.text.trim().isNotEmpty ? _daysCtrl.text.trim() : 'Mon - Sun (All 7 Days Open)',
+      timing: _timingCtrl.text.trim(),
+      operatingDays: _daysCtrl.text.trim(),
       contactPhone: _phoneCtrl.text.trim().isNotEmpty ? '+91${_phoneCtrl.text.trim()}' : null,
       contactEmail: _emailCtrl.text.trim().isNotEmpty ? _emailCtrl.text.trim() : null,
       websiteUrl: _webCtrl.text.trim().isNotEmpty ? _webCtrl.text.trim() : null,

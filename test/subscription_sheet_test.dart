@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jodo_library/models/library_plan.dart';
+import 'package:jodo_library/widgets/owner_plans_widgets.dart';
 import 'package:jodo_library/widgets/owner_subscription_sheet.dart';
+import 'package:jodo_library/widgets/payment_verification_widgets.dart';
 
 void main() {
   testWidgets('OwnerSubscriptionSheet shows all plan tiers and calculates Rs 10/seat pricing', (tester) async {
@@ -66,5 +69,119 @@ void main() {
     await tester.ensureVisible(find.text('Pay Rs 4800 via Razorpay'));
     await tester.pumpAndSettle();
     expect(find.text('Pay Rs 4800 via Razorpay'), findsOneWidget);
+  });
+
+  testWidgets('openOwnerSubscriptionPage opens dedicated App Subscription full page', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(430, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () {
+                openOwnerSubscriptionPage(
+                  context,
+                  initialData: {
+                    'status': 'FREE_TIER',
+                    'planLabel': 'Free Tier (Up to 10 Members)',
+                    'activeMembers': 4,
+                    'pendingInvites': 0,
+                    'totalAllowedMembers': 10,
+                    'paidExtraSeats': 0,
+                    'isUnlimited': false,
+                    'autoRenew': false,
+                    'payments': const [],
+                  },
+                );
+              },
+              child: const Text('App Subscription'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('App Subscription'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('App Subscription'), findsOneWidget);
+    expect(find.text('Buy Extra Seats (Rs 10 / seat / mo)'), findsOneWidget);
+  });
+
+  testWidgets('openStudentMembershipPlansPage opens dedicated Student Membership Seat Fee page', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(430, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () {
+                openStudentMembershipPlansPage(
+                  context,
+                  initialPlans: const [
+                    LibraryPlanItem(
+                      id: 'p1',
+                      libraryId: 'lib1',
+                      name: 'Morning Shift',
+                      description: 'AC silent reading hall',
+                      shiftTiming: '06:00 AM - 02:00 PM',
+                      price1m: 1000,
+                      price3m: 2800,
+                      price6m: 5400,
+                      hasLocker: true,
+                      hasReservedSeat: true,
+                      isActive: true,
+                    ),
+                  ],
+                );
+              },
+              child: const Text('Open Seat Fees'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Seat Fees'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Student Membership Seat Fee'), findsOneWidget);
+    expect(find.text('Morning Shift'), findsOneWidget);
+    expect(find.text('06:00 AM - 02:00 PM'), findsOneWidget);
+  });
+
+  testWidgets('openOwnerDirectPaymentsPage opens dedicated Direct Student Payments page', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(430, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () {
+                openOwnerDirectPaymentsPage(
+                  context,
+                  initialProfile: const {
+                    'upiId': 'library@okicici',
+                    'payeeName': 'JodoLibrary Owner',
+                  },
+                  defaultPayeeName: 'JodoLibrary Owner',
+                );
+              },
+              child: const Text('Open Direct Payments'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Direct Payments'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Direct Student Payments'), findsOneWidget);
+    expect(find.text('library@okicici'), findsOneWidget);
+    expect(find.text('Save Payment Settings'), findsOneWidget);
   });
 }

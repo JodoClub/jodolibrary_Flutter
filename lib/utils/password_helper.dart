@@ -15,9 +15,6 @@ class PasswordValidationResult {
     required this.hasDigit,
     required this.hasSpecialChar,
   });
-
-  bool get isStrong =>
-      hasMinLength && hasUppercase && hasLowercase && hasDigit && hasSpecialChar;
 }
 
 class PasswordHelper {

@@ -9,7 +9,6 @@ class AppColors {
   // Brand Secondary (#26b891 - Mint / Teal Green)
   static const Color secondary = Color(0xFF26B891);
   static const Color secondaryDark = Color(0xFF1E9C7A);
-  static const Color secondaryLight = Color(0xFFECF9F5);
 
   // Black & White / Neutrals
   static const Color black = Color(0xFF000000);

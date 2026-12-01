@@ -23,6 +23,31 @@ Future<bool> showOwnerSubscriptionSheet(
     builder: (ctx) => _OwnerSubscriptionSheet(
       triggerReason: triggerReason,
       initialData: initialData,
+      isFullPage: false,
+    ),
+  );
+  if (result == true) {
+    onActivated?.call();
+    return true;
+  }
+  return false;
+}
+
+/// Opens the Library Owner App Subscription & Extra Seats screen as a dedicated full page.
+/// Returns `true` if a subscription or free-coupon upgrade was activated.
+Future<bool> openOwnerSubscriptionPage(
+  BuildContext context, {
+  String? triggerReason,
+  Map<String, dynamic>? initialData,
+  VoidCallback? onActivated,
+}) async {
+  final result = await Navigator.of(context).push<bool>(
+    MaterialPageRoute(
+      builder: (ctx) => _OwnerSubscriptionSheet(
+        triggerReason: triggerReason,
+        initialData: initialData,
+        isFullPage: true,
+      ),
     ),
   );
   if (result == true) {
@@ -35,10 +60,12 @@ Future<bool> showOwnerSubscriptionSheet(
 class _OwnerSubscriptionSheet extends StatefulWidget {
   final String? triggerReason;
   final Map<String, dynamic>? initialData;
+  final bool isFullPage;
 
   const _OwnerSubscriptionSheet({
     this.triggerReason,
     this.initialData,
+    this.isFullPage = false,
   });
 
   @override
@@ -448,17 +475,40 @@ class _OwnerSubscriptionSheetState extends State<_OwnerSubscriptionSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final status = _subData?['status']?.toString() ?? 'FREE_TIER';
-    final activeMembers = (_subData?['activeMembers'] as num?)?.toInt() ?? 0;
-    final pendingInvites = (_subData?['pendingInvites'] as num?)?.toInt() ?? 0;
-    final isUnlimited = _subData?['isUnlimited'] == true;
-    final totalAllowed = (_subData?['totalAllowedMembers'] as num?)?.toInt() ?? 10;
-    final paidExtraSeats = (_subData?['paidExtraSeats'] as num?)?.toInt() ?? 0;
-    final planLabel = _subData?['planLabel']?.toString() ?? 'Free Tier (Up to 10 Members)';
-    final autoRenew = _subData?['autoRenew'] == true;
-    final expiresAt = _subData?['expiresAt']?.toString();
-    final daysRem = (_subData?['daysRemaining'] as num?)?.toInt() ?? 0;
-    final payments = (_subData?['payments'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? const [];
+    if (widget.isFullPage) {
+      return Scaffold(
+        backgroundColor: AppColors.slate50,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          foregroundColor: AppColors.slate900,
+          elevation: 0,
+          surfaceTintColor: Colors.white,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => Navigator.of(context).pop(false),
+          ),
+          title: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'App Subscription',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: AppColors.slate900),
+              ),
+              Text(
+                'First 10 members free forever • Upgrade anytime',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: AppColors.slate500),
+              ),
+            ],
+          ),
+        ),
+        body: SafeArea(
+          top: false,
+          child: _loading && _subData == null
+              ? const Center(child: CircularProgressIndicator())
+              : _buildBodyList(),
+        ),
+      );
+    }
 
     return Material(
       color: AppColors.slate50,
@@ -515,10 +565,31 @@ class _OwnerSubscriptionSheetState extends State<_OwnerSubscriptionSheet> {
             Expanded(
               child: _loading && _subData == null
                   ? const Center(child: CircularProgressIndicator())
-                  : ListView(
-                      controller: scrollCtrl,
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-                      children: [
+                  : _buildBodyList(scrollCtrl: scrollCtrl),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBodyList({ScrollController? scrollCtrl}) {
+    final status = _subData?['status']?.toString() ?? 'FREE_TIER';
+    final activeMembers = (_subData?['activeMembers'] as num?)?.toInt() ?? 0;
+    final pendingInvites = (_subData?['pendingInvites'] as num?)?.toInt() ?? 0;
+    final isUnlimited = _subData?['isUnlimited'] == true;
+    final totalAllowed = (_subData?['totalAllowedMembers'] as num?)?.toInt() ?? 10;
+    final paidExtraSeats = (_subData?['paidExtraSeats'] as num?)?.toInt() ?? 0;
+    final planLabel = _subData?['planLabel']?.toString() ?? 'Free Tier (Up to 10 Members)';
+    final autoRenew = _subData?['autoRenew'] == true;
+    final expiresAt = _subData?['expiresAt']?.toString();
+    final daysRem = (_subData?['daysRemaining'] as num?)?.toInt() ?? 0;
+    final payments = (_subData?['payments'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? const [];
+
+    return ListView(
+      controller: scrollCtrl,
+      padding: EdgeInsets.fromLTRB(20, widget.isFullPage ? 16 : 4, 20, 28),
+      children: [
                         if (widget.triggerReason != null) ...[
                           Container(
                             padding: const EdgeInsets.all(12),
@@ -1025,12 +1096,7 @@ class _OwnerSubscriptionSheetState extends State<_OwnerSubscriptionSheet> {
                           }),
                         ],
                       ],
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
+                    );
   }
 
   Widget _buildPlanCard({

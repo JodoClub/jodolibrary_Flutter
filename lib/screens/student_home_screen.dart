@@ -623,16 +623,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
     }
   }
 
-  String _getInitials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.length >= 2 && parts[0].isNotEmpty && parts[1].isNotEmpty) {
-      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    } else if (parts.isNotEmpty && parts[0].isNotEmpty) {
-      return parts[0][0].toUpperCase();
-    }
-    return 'SM';
-  }
-
   String _getFirstName(String name) {
     final parts = name.trim().split(RegExp(r'\s+'));
     if (parts.isNotEmpty && parts[0].isNotEmpty) {
@@ -674,10 +664,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
         });
       }
     });
-  }
-
-  void _performPunchIn() {
-    _openScannerModal();
   }
 
   Future<void> _performPunchOut() async {
@@ -1860,7 +1846,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
         ? (_activeMembershipData!['daysRemaining'] as num).toInt()
         : _planDaysLeft;
     final isDueSoon = _activeMembershipData?['isExpiringSoon'] == true || daysRemaining <= 5;
-    final paymentStatus = _activeMembershipData?['paymentStatus']?.toString() ?? (isDueSoon ? 'DUE' : 'PAID');
     final monthlyFeeNum = (_activeMembershipData?['monthlyFee'] as num?)?.toDouble() ??
         double.tryParse(_activeMembershipData?['monthlyFee']?.toString() ?? '') ??
         0.0;
@@ -3729,54 +3714,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
     );
   }
 
-  Widget _buildQuickActionCard({
-    required IconData icon,
-    required String label,
-    bool isOrange = false,
-    VoidCallback? onTap,
-  }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(18),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.slate200),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: isOrange ? AppColors.orange50 : AppColors.indigo50,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              alignment: Alignment.center,
-              child: Icon(
-                icon,
-                size: 18,
-                color: isOrange ? AppColors.orange500 : AppColors.indigo950,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
-                color: AppColors.slate800,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   // ==========================================
   // TAB 3: BOOKINGS TAB
   // ==========================================
@@ -4507,7 +4444,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                           ),
                           _buildStudentLibChip(
                             Icons.schedule_outlined,
-                            _activeMembershipData?['shiftTiming'] ?? _activeLibraryModel?.timing ?? '24×7 Open',
+                            (_activeMembershipData?['shiftTiming']?.toString().trim().isNotEmpty == true)
+                                ? _activeMembershipData!['shiftTiming'].toString().trim()
+                                : (_activeLibraryModel?.timing.trim().isNotEmpty == true
+                                    ? _activeLibraryModel!.timing.trim()
+                                    : 'Timing not set'),
                           ),
                           _buildStudentLibChip(
                             Icons.map_outlined,

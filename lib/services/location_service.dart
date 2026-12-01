@@ -112,21 +112,6 @@ class LocationService {
     }
   }
 
-  /// Calculates straight-line distance in meters between two GPS coordinates using Haversine.
-  static double distanceBetween({
-    required double startLatitude,
-    required double startLongitude,
-    required double endLatitude,
-    required double endLongitude,
-  }) {
-    return Geolocator.distanceBetween(
-      startLatitude,
-      startLongitude,
-      endLatitude,
-      endLongitude,
-    );
-  }
-
   /// Reverse-geocodes GPS coordinates into native Android / OSM State, City, District, PIN Code & Area.
   static Future<GeoPlace?> reverseGeocodeCoordinates(double lat, double lng) async {
     String? state;

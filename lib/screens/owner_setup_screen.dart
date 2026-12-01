@@ -28,11 +28,11 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
   final TextEditingController _ownerNameController = TextEditingController();
   final TextEditingController _mobileController = TextEditingController();
   final TextEditingController _libraryNameController = TextEditingController();
-  final TextEditingController _cityController = TextEditingController(text: 'Patna');
+  final TextEditingController _cityController = TextEditingController();
   final TextEditingController _districtController = TextEditingController();
   final TextEditingController _pincodeController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
-  final TextEditingController _seatCapacityController = TextEditingController(text: '60');
+  final TextEditingController _seatCapacityController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController = TextEditingController();
   bool _hasExistingPhone = false;
@@ -40,7 +40,7 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
 
-  String? _selectedState = 'Bihar';
+  String? _selectedState;
   double? _detectedLatitude;
   double? _detectedLongitude;
   bool _isDetectingLocation = false;

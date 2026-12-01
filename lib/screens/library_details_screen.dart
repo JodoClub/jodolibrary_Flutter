@@ -235,7 +235,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
   void _showShareModal() {
     final info = '${_library.displayName}\n'
         '📍 Address: ${_library.address}\n'
-        '⏰ Timings: ${_library.timing} (${_library.operatingDays})\n'
+        '${_library.timing.trim().isNotEmpty || _library.operatingDays.trim().isNotEmpty ? "⏰ Timings: ${_library.timing.trim().isNotEmpty ? _library.timing.trim() : "N/A"}${_library.operatingDays.trim().isNotEmpty ? " (${_library.operatingDays.trim()})" : ""}\n" : ""}'
         '📞 Phone: ${_library.contactPhone ?? "Available on JodoLibrary"}\n'
         '${_library.whatsappNumber != null && _library.whatsappNumber!.isNotEmpty ? "💬 WhatsApp: ${_library.whatsappNumber}\n" : ""}'
         '${_library.googleMapsUrl != null && _library.googleMapsUrl!.isNotEmpty ? "🗺️ Maps: ${_library.googleMapsUrl}\n" : ""}'
@@ -1117,7 +1117,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
               Expanded(
                 child: _buildInfoTile(
                   title: 'Daily Timing',
-                  subtitle: _library.timing,
+                  subtitle: _library.timing.trim().isNotEmpty ? _library.timing : 'Not specified',
                   icon: Icons.access_time_rounded,
                 ),
               ),
@@ -1125,7 +1125,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
               Expanded(
                 child: _buildInfoTile(
                   title: 'Operating Days',
-                  subtitle: _library.operatingDays,
+                  subtitle: _library.operatingDays.trim().isNotEmpty ? _library.operatingDays : 'Not specified',
                   icon: Icons.calendar_month_rounded,
                 ),
               ),

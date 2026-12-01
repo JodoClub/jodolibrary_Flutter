@@ -49,12 +49,14 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
   String _seatSearch = '';
   String _memberSearch = '';
   final TextEditingController _memberSearchController = TextEditingController();
+  final ValueNotifier<int> _collectionsRevision = ValueNotifier<int>(0);
   int _unreadNotifications = 0;
 
   @override
   void dispose() {
     NotificationService.instance.inboxRefreshTick.removeListener(_onInboxRefreshTick);
     _memberSearchController.dispose();
+    _collectionsRevision.dispose();
     super.dispose();
   }
 
@@ -187,6 +189,22 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     return activated;
   }
 
+  Future<bool> _openSubscriptionPage({String? triggerReason}) async {
+    final activated = await openOwnerSubscriptionPage(
+      context,
+      triggerReason: triggerReason,
+      initialData: _ownerSubscription,
+      onActivated: () {
+        _loadOwnerSubscription();
+        _loadMembersData();
+      },
+    );
+    if (activated && mounted) {
+      await _loadOwnerSubscription();
+    }
+    return activated;
+  }
+
   Future<void> _loadOwnerPlans() async {
     if (!mounted) return;
     setState(() => _loadingOwnerPlans = true);
@@ -198,68 +216,6 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
         _ownerPlans = res.data!.map(LibraryPlanItem.fromJson).toList();
       }
     });
-  }
-
-  Future<void> _toggleOwnerPlanActive(LibraryPlanItem plan) async {
-    final nextState = !plan.isActive;
-    final res = await ApiService.updateOwnerPlan(plan.id, isActive: nextState);
-    if (!mounted) return;
-    if (res.success) {
-      await _loadOwnerPlans();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(res.message ?? 'Could not update plan status'),
-          backgroundColor: AppColors.rose600,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
-  }
-
-  Future<void> _deleteOwnerPlan(LibraryPlanItem plan) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Delete Plan', style: TextStyle(fontWeight: FontWeight.w700)),
-        content: Text('Are you sure you want to delete "${plan.name}"? This action cannot be undone.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.slate600)),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.rose600),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true || !mounted) return;
-
-    final res = await ApiService.deleteOwnerPlan(plan.id);
-    if (!mounted) return;
-    if (res.success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Plan deleted successfully'),
-          backgroundColor: AppColors.emerald600,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      await _loadOwnerPlans();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(res.message ?? 'Could not delete plan'),
-          backgroundColor: AppColors.rose600,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
   }
 
   Future<void> _loadPaymentProfile() async {
@@ -350,6 +306,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     } catch (_) {}
     if (mounted) {
       setState(() => _loadingCollections = false);
+      _collectionsRevision.value++;
     }
   }
 
@@ -936,7 +893,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
               // Dynamic calculations for seat occupancy
               Builder(
                 builder: (context) {
-                  final totalSeats = _totalSeats > 0 ? _totalSeats : 10;
+                  final totalSeats = _totalSeats > 0 ? _totalSeats : 0;
                   final occupied = _occupiedSeatsCount.clamp(0, totalSeats);
                   final reserved = _reservedSeatsCount.clamp(0, totalSeats - occupied);
                   final available = (totalSeats - occupied - reserved).clamp(0, totalSeats);
@@ -2616,7 +2573,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    '⚠️ Renewal Due in ${m.daysRemaining} days (Valid till: ${m.validTill ?? "Soon"}) · Fee: ₹${m.monthlyFee?.toInt() ?? 499}',
+                                    '⚠️ Renewal Due in ${m.daysRemaining} days (Valid till: ${m.validTill ?? "Soon"})${m.monthlyFee != null && m.monthlyFee! > 0 ? " · Fee: ₹${m.monthlyFee!.toInt()}" : ""}',
                                     style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.red),
                                   ),
                                 ),
@@ -2790,7 +2747,9 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                         const Icon(Icons.card_membership_rounded, size: 12, color: AppColors.slate700),
                                         const SizedBox(width: 4),
                                         Text(
-                                          '${m.plan} · ₹${m.monthlyFee?.toInt() ?? 499}/mo',
+                                          m.monthlyFee != null && m.monthlyFee! > 0
+                                              ? '${m.plan} · ₹${m.monthlyFee!.toInt()}/mo'
+                                              : m.plan,
                                           style: const TextStyle(
                                             fontSize: 10.5,
                                             fontWeight: FontWeight.w700,
@@ -2888,7 +2847,9 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                         label: FittedBox(
                                           fit: BoxFit.scaleDown,
                                           child: Text(
-                                            'Collect ₹${m.monthlyFee?.toInt() ?? 499}',
+                                            m.monthlyFee != null && m.monthlyFee! > 0
+                                                ? 'Collect ₹${m.monthlyFee!.toInt()}'
+                                                : 'Collect Fee',
                                             maxLines: 1,
                                             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
                                           ),
@@ -3568,36 +3529,6 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Tooltip(
-                      message: 'Profile Settings',
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(20),
-                        onTap: () => ProfileSettingsSheet.show(context),
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.3), width: 1.2),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.2),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            Icons.settings_rounded,
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -3613,36 +3544,13 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
               _buildUnifiedLibrarySection(),
               const SizedBox(height: 14),
 
-              OwnerPaymentProfileCard(
-                paymentProfile: _ownerPaymentProfile,
-                loading: _loadingPaymentProfile,
-                onConfigureTap: () => showOwnerPaymentProfileModal(
-                  context,
-                  initialProfile: _ownerPaymentProfile,
-                  defaultPayeeName: _ownerName.trim().isNotEmpty ? _ownerName.trim() : _libraryName,
-                  onSaved: _loadPaymentProfile,
-                ),
-              ),
+              _buildDirectPaymentsTile(),
               const SizedBox(height: 14),
 
-              _buildSubscriptionStatusCard(),
+              _buildAppSubscriptionTile(),
               const SizedBox(height: 14),
 
-              OwnerPlansCard(
-                plans: _ownerPlans,
-                loading: _loadingOwnerPlans,
-                onAddPlan: () => showOwnerPlanEditorModal(
-                  context,
-                  onSaved: _loadOwnerPlans,
-                ),
-                onEditPlan: (plan) => showOwnerPlanEditorModal(
-                  context,
-                  existing: plan,
-                  onSaved: _loadOwnerPlans,
-                ),
-                onToggleActive: _toggleOwnerPlanActive,
-                onDeletePlan: _deleteOwnerPlan,
-              ),
+              _buildStudentSeatFeeTile(),
               const SizedBox(height: 14),
 
               if (_ownerPaymentRequests.any((r) => r['status'] == 'PENDING')) ...[
@@ -3656,7 +3564,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                 const SizedBox(height: 14),
               ],
 
-              _buildFeeCollectionsSection(),
+              _buildFeeCollectionsTile(),
               const SizedBox(height: 14),
 
               const ProfileSettingsTile(),
@@ -4189,10 +4097,8 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     final price = _businessProfile?.monthlyPrice ?? 0.0;
     final branch = _businessProfile?.branchName;
 
-    // Top facilities from catalog matching active amenities or defaults
-    final activeFacs = (amenities.isNotEmpty ? amenities : [
-      'wifi', 'ac', 'ro_water', 'power_backup', 'lockers', 'ergonomic_chairs', 'charging_points', 'cctv'
-    ]).map((id) => LibraryFacilitiesCatalog.findById(id) ?? LibraryFacility(
+    // Facilities selected by the owner (no fake defaults when empty)
+    final activeFacs = amenities.map((id) => LibraryFacilitiesCatalog.findById(id) ?? LibraryFacility(
       id: id,
       name: LibraryFacilitiesCatalog.getName(id),
       description: 'Verified amenity',
@@ -4506,88 +4412,116 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                 ),
                 const SizedBox(height: 14),
 
-                // 8 App-Icon Circular Tiles (4 columns x 2 rows)
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 4,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 0.8,
-                  ),
-                  itemCount: top8Facs.length,
-                  itemBuilder: (context, idx) {
-                    final fac = top8Facs[idx];
-                    return InkWell(
-                      onTap: () => _showAllFacilitiesModal(activeFacs),
-                      borderRadius: BorderRadius.circular(16),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                if (top8Facs.isEmpty)
+                  InkWell(
+                    onTap: _openOwnerBusinessProfileScreen,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: AppColors.slate50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.slate200),
+                      ),
+                      child: const Row(
                         children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: AppColors.primaryLight,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
-                            ),
-                            child: Icon(fac.icon, size: 22, color: AppColors.primary),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            _getShortFacilityName(fac.name),
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.slate800,
-                              height: 1.15,
+                          Icon(Icons.add_circle_outline_rounded, size: 18, color: AppColors.primary),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'No facilities added yet — tap to select your library amenities.',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.slate600),
                             ),
                           ),
                         ],
                       ),
-                    );
-                  },
-                ),
-
-                const SizedBox(height: 12),
-
-                // "+X More Facilities" Interactive Button -> opens bottom sheet modal
-                InkWell(
-                  onTap: () => _showAllFacilitiesModal(activeFacs),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: AppColors.slate50,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.slate200),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
+                  )
+                else ...[
+                  // 8 App-Icon Circular Tiles (4 columns x 2 rows)
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 4,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 8,
+                      childAspectRatio: 0.8,
+                    ),
+                    itemCount: top8Facs.length,
+                    itemBuilder: (context, idx) {
+                      final fac = top8Facs[idx];
+                      return InkWell(
+                        onTap: () => _showAllFacilitiesModal(activeFacs),
+                        borderRadius: BorderRadius.circular(16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.apps_rounded, size: 16, color: AppColors.primary),
-                            const SizedBox(width: 8),
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryLight,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                              ),
+                              child: Icon(fac.icon, size: 22, color: AppColors.primary),
+                            ),
+                            const SizedBox(height: 6),
                             Text(
-                              activeFacs.length > 8
-                                  ? '+${activeFacs.length - 8} More Facilities Provided'
-                                  : 'View All Available Facilities (${activeFacs.length})',
-                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.primary),
+                              _getShortFacilityName(fac.name),
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.slate800,
+                                height: 1.15,
+                              ),
                             ),
                           ],
                         ),
-                        const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: AppColors.slate400),
-                      ],
+                      );
+                    },
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // "+X More Facilities" Interactive Button -> opens bottom sheet modal
+                  InkWell(
+                    onTap: () => _showAllFacilitiesModal(activeFacs),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: AppColors.slate50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.slate200),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.apps_rounded, size: 16, color: AppColors.primary),
+                              const SizedBox(width: 8),
+                              Text(
+                                activeFacs.length > 8
+                                    ? '+${activeFacs.length - 8} More Facilities Provided'
+                                    : 'View All Available Facilities (${activeFacs.length})',
+                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.primary),
+                              ),
+                            ],
+                          ),
+                          const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: AppColors.slate400),
+                        ],
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -5625,90 +5559,235 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     }
   }
 
-  Widget _buildSubscriptionStatusCard() {
+  Widget _buildDirectPaymentsTile() {
+    final upiId = _ownerPaymentProfile?['upiId']?.toString().trim() ?? '';
+    final qrUrl = _ownerPaymentProfile?['customQrImageUrl']?.toString().trim() ?? '';
+    final hasAny = upiId.isNotEmpty || qrUrl.isNotEmpty;
+
+    final subtitle = _loadingPaymentProfile && !hasAny
+        ? 'Syncing UPI & QR settings...'
+        : upiId.isNotEmpty
+            ? 'UPI: $upiId • Tap to edit UPI / QR'
+            : hasAny
+                ? 'Custom QR Code active • Tap to edit'
+                : 'Add your UPI ID & QR code for student fees';
+
+    return InkWell(
+      onTap: () => openOwnerDirectPaymentsPage(
+        context,
+        initialProfile: _ownerPaymentProfile,
+        defaultPayeeName: _ownerName.trim().isNotEmpty ? _ownerName.trim() : _libraryName,
+        onSaved: _loadPaymentProfile,
+      ),
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.slate200),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: hasAny ? AppColors.indigo50 : AppColors.amber50,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                Icons.qr_code_rounded,
+                size: 20,
+                color: hasAny ? AppColors.primary : AppColors.amber700,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text(
+                        'Direct Student Payments',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.slate900,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: hasAny ? AppColors.emerald50 : AppColors.amber50,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          hasAny ? 'ACTIVE' : 'SETUP',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: hasAny ? AppColors.emerald700 : AppColors.amber700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 11.5, color: AppColors.slate500),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.slate400),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAppSubscriptionTile() {
     final status = _ownerSubscription?['status']?.toString() ?? 'FREE_TIER';
     final planLabel = _ownerSubscription?['planLabel']?.toString() ?? 'Free Tier (Up to 10 Members)';
     final isUnlimited = _ownerSubscription?['isUnlimited'] == true;
     final used = (_ownerSubscription?['usedCapacity'] as num?)?.toInt() ?? _members.length;
     final allowed = (_ownerSubscription?['totalAllowedMembers'] as num?)?.toInt() ?? 10;
-    final canAdd = _ownerSubscription?['canAddMember'] ?? (used < 10);
     final daysRem = (_ownerSubscription?['daysRemaining'] as num?)?.toInt() ?? 0;
-    final autoRenew = _ownerSubscription?['autoRenew'] == true;
-
     final isPaidOrTrial = status == 'ACTIVE' || status == 'TRIAL';
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isPaidOrTrial
-              ? const [AppColors.indigo950, AppColors.indigo900]
-              : const [AppColors.primary, AppColors.indigo800],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+
+    final subtitle = _loadingSubscription
+        ? 'Syncing app subscription status...'
+        : isUnlimited
+            ? '$planLabel • $used / Unlimited${daysRem > 0 ? " ($daysRem days left)" : ""}'
+            : '$planLabel • $used/$allowed slots • Upgrade / Buy extra seats';
+
+    return InkWell(
+      onTap: () => _openSubscriptionPage(),
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.slate200),
         ),
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  status.replaceAll('_', ' '),
-                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white),
-                ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: AppColors.primaryLight,
+                borderRadius: BorderRadius.circular(12),
               ),
-              const Spacer(),
-              Text(
-                _loadingSubscription
-                    ? 'Syncing...'
-                    : isUnlimited
-                        ? '$used / Unlimited'
-                        : '$used / $allowed Slots',
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            planLabel,
-            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: Colors.white),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            isUnlimited
-                ? 'Unlimited member slots active${daysRem > 0 ? " • $daysRem days remaining" : ""}${autoRenew ? " • Auto-Debit ON" : ""}'
-                : canAdd
-                    ? '${allowed - used} member slots available before upgrade is needed'
-                    : 'Member limit reached! Upgrade for Rs 10/seat/mo or Rs 499/mo Unlimited.',
-            style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.35),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () => _openSubscriptionModal(),
-              icon: const Icon(Icons.workspace_premium_rounded, size: 17),
-              label: Text(
-                isPaidOrTrial ? 'Manage Plan & Payments' : 'Upgrade / Buy Extra Seats',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: AppColors.primary,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              child: const Icon(Icons.workspace_premium_rounded, size: 20, color: AppColors.primary),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text(
+                        'App Subscription',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.slate900,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: isPaidOrTrial ? AppColors.emerald50 : AppColors.indigo50,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          status.replaceAll('_', ' '),
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: isPaidOrTrial ? AppColors.emerald700 : AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 11.5, color: AppColors.slate500),
+                  ),
+                ],
               ),
             ),
-          ),
-        ],
+            const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.slate400),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStudentSeatFeeTile() {
+    final activeCount = _ownerPlans.where((p) => p.isActive).length;
+    final subtitle = _loadingOwnerPlans && _ownerPlans.isEmpty
+        ? 'Loading student fee plans...'
+        : activeCount > 0
+            ? '$activeCount active shift fee plan${activeCount == 1 ? '' : 's'} for students'
+            : 'Set shift timings & monthly seat fees for students';
+
+    return InkWell(
+      onTap: () => openStudentMembershipPlansPage(
+        context,
+        initialPlans: _ownerPlans,
+        onPlansChanged: _loadOwnerPlans,
+      ),
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.slate200),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: AppColors.emerald50,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.event_seat_rounded, size: 20, color: AppColors.emerald700),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Student Membership Seat Fee',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.slate900,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 11.5, color: AppColors.slate500),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.slate400),
+          ],
+        ),
       ),
     );
   }
@@ -6826,46 +6905,44 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     }
   }
 
-  Widget _buildFeeCollectionsSection() {
-    final activeCols = _feeCollections.where((c) => !_isCollectionFromRemovedMember(c)).toList();
-    final removedCols = _feeCollections.where((c) => _isCollectionFromRemovedMember(c)).toList();
+  Widget _buildFeeCollectionsTile() {
+    final count = _feeCollections.length;
+    final subtitle = _loadingCollections && count == 0
+        ? 'Syncing fee receipts...'
+        : 'Total ₹${_totalCollectedAmount.toInt()} • $count receipt${count == 1 ? '' : 's'} tracked';
 
-    final double activeTotal = activeCols.fold(0.0, (sum, c) => sum + c.collectedAmount);
-    final double removedTotal = removedCols.fold(0.0, (sum, c) => sum + c.collectedAmount);
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.slate200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
+    return InkWell(
+      onTap: _openFeeCollectionsPage,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.slate200),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: AppColors.emerald50,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.receipt_long_rounded, size: 20, color: AppColors.emerald700),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'TOTAL COLLECTION DETAILS',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                      color: AppColors.slate400,
-                      letterSpacing: 1,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
                   Row(
                     children: [
                       const Text(
                         'Fee Collections',
                         style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
                           color: AppColors.slate900,
                         ),
                       ),
@@ -6874,170 +6951,243 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(
                           color: AppColors.emerald50,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.emerald200),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
                           '₹${_totalCollectedAmount.toInt()}',
                           style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w900,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
                             color: AppColors.emerald700,
                           ),
                         ),
                       ),
                     ],
                   ),
-                ],
-              ),
-              IconButton(
-                onPressed: _loadCollectionsData,
-                icon: _loadingCollections
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.orange500),
-                      )
-                    : const Icon(Icons.refresh_rounded, size: 18, color: AppColors.slate500),
-                tooltip: 'Refresh Collections',
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-
-          // Sub-totals for Active vs Removed Member Collections
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.slate50,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.slate200),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: const [
-                          Icon(Icons.check_circle_rounded, size: 12, color: AppColors.emerald600),
-                          SizedBox(width: 4),
-                          Text(
-                            'Active Members',
-                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.slate600),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '₹${activeTotal.toInt()}',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.emerald700),
-                      ),
-                      Text(
-                        '${activeCols.length} receipts',
-                        style: const TextStyle(fontSize: 9.5, color: AppColors.slate400),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(width: 1, height: 36, color: AppColors.slate200),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: const [
-                          Icon(Icons.person_off_rounded, size: 12, color: AppColors.slate500),
-                          SizedBox(width: 4),
-                          Text(
-                            'Removed Members',
-                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.slate600),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '₹${removedTotal.toInt()}',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.slate700),
-                      ),
-                      Text(
-                        '${removedCols.length} receipts',
-                        style: const TextStyle(fontSize: 9.5, color: AppColors.slate400),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          if (_feeCollections.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.slate50,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.slate200),
-              ),
-              child: Column(
-                children: const [
-                  Icon(Icons.receipt_long_outlined, size: 28, color: AppColors.slate400),
-                  SizedBox(height: 6),
+                  const SizedBox(height: 3),
                   Text(
-                    'No Fee Collections Yet',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.slate700),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    'Receipts collected from members will appear here.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 10.5, color: AppColors.slate400),
+                    subtitle,
+                    style: const TextStyle(fontSize: 11.5, color: AppColors.slate500),
                   ),
                 ],
               ),
-            )
-          else ...[
-            // Top 2 recent collection receipts as preview
-            ..._feeCollections.take(2).map((col) => _buildReceiptCard(col)),
+            ),
+            const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.slate400),
+          ],
+        ),
+      ),
+    );
+  }
 
-            const SizedBox(height: 4),
+  void _openFeeCollectionsPage() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (pageCtx) {
+          int localFilterTab = _feeCollectionTab;
+          return StatefulBuilder(
+            builder: (ctx, setPageState) {
+              return ValueListenableBuilder<int>(
+                valueListenable: _collectionsRevision,
+                builder: (_, _, _) {
+                  final activeCols = _feeCollections.where((c) => !_isCollectionFromRemovedMember(c)).toList();
+                  final removedCols = _feeCollections.where((c) => _isCollectionFromRemovedMember(c)).toList();
+                  final double activeTotal = activeCols.fold(0.0, (sum, c) => sum + c.collectedAmount);
+                  final double removedTotal = removedCols.fold(0.0, (sum, c) => sum + c.collectedAmount);
 
-            // "View All Available Collections" Interactive Button -> opens modal bottom sheet
-            InkWell(
-              onTap: () => _showAllFeeCollectionsModal(),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: AppColors.slate50,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.slate200),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.receipt_long_rounded, size: 16, color: AppColors.primary),
-                        const SizedBox(width: 8),
-                        Text(
-                          'View All Available Collections (${_feeCollections.length})',
-                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.primary),
+                  final displayedCols = localFilterTab == 1
+                      ? activeCols
+                      : (localFilterTab == 2 ? removedCols : _feeCollections);
+
+                  return Scaffold(
+                    backgroundColor: AppColors.slate50,
+                    appBar: AppBar(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppColors.slate900,
+                      elevation: 0,
+                      surfaceTintColor: Colors.white,
+                      title: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Fee Collections',
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: AppColors.slate900),
+                          ),
+                          Text(
+                            'Total ₹${_totalCollectedAmount.toInt()} • ${_feeCollections.length} Receipts Tracked',
+                            style: const TextStyle(fontSize: 11.5, color: AppColors.emerald700, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                      actions: [
+                        IconButton(
+                          onPressed: _loadCollectionsData,
+                          icon: _loadingCollections
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                                )
+                              : const Icon(Icons.refresh_rounded, color: AppColors.slate700),
+                          tooltip: 'Refresh Collections',
                         ),
                       ],
                     ),
-                    const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: AppColors.slate400),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ],
+                    body: RefreshIndicator(
+                      onRefresh: _loadCollectionsData,
+                      color: AppColors.primary,
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                        children: [
+                          // Sub-totals for Active vs Removed Member Collections
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: AppColors.slate200),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Row(
+                                        children: [
+                                          Icon(Icons.check_circle_rounded, size: 13, color: AppColors.emerald600),
+                                          SizedBox(width: 5),
+                                          Text(
+                                            'Active Members',
+                                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.slate600),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        '₹${activeTotal.toInt()}',
+                                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.emerald700),
+                                      ),
+                                      Text(
+                                        '${activeCols.length} receipts',
+                                        style: const TextStyle(fontSize: 10.5, color: AppColors.slate400),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Container(width: 1, height: 42, color: AppColors.slate200),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Row(
+                                        children: [
+                                          Icon(Icons.person_off_rounded, size: 13, color: AppColors.slate500),
+                                          SizedBox(width: 5),
+                                          Text(
+                                            'Removed Members',
+                                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.slate600),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        '₹${removedTotal.toInt()}',
+                                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.slate700),
+                                      ),
+                                      Text(
+                                        '${removedCols.length} receipts',
+                                        style: const TextStyle(fontSize: 10.5, color: AppColors.slate400),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // Filter Segment Buttons
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                _buildCollectionFilterPill(
+                                  title: 'All (${_feeCollections.length})',
+                                  isSelected: localFilterTab == 0,
+                                  onTap: () {
+                                    setPageState(() => localFilterTab = 0);
+                                    setState(() => _feeCollectionTab = 0);
+                                  },
+                                ),
+                                const SizedBox(width: 8),
+                                _buildCollectionFilterPill(
+                                  title: 'Active Members (${activeCols.length})',
+                                  isSelected: localFilterTab == 1,
+                                  activeColor: AppColors.emerald600,
+                                  onTap: () {
+                                    setPageState(() => localFilterTab = 1);
+                                    setState(() => _feeCollectionTab = 1);
+                                  },
+                                ),
+                                const SizedBox(width: 8),
+                                _buildCollectionFilterPill(
+                                  title: 'Removed Members (${removedCols.length})',
+                                  isSelected: localFilterTab == 2,
+                                  activeColor: AppColors.slate700,
+                                  onTap: () {
+                                    setPageState(() => localFilterTab = 2);
+                                    setState(() => _feeCollectionTab = 2);
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          if (displayedCols.isEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: AppColors.slate200),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(Icons.receipt_long_outlined, size: 40, color: AppColors.slate400),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    localFilterTab == 1
+                                        ? 'No Collections from Active Members'
+                                        : (localFilterTab == 2
+                                            ? 'No Collections from Removed Members'
+                                            : 'No Fee Collections Yet'),
+                                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.slate700),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    localFilterTab == 2
+                                        ? 'Collections from members who later left the library will appear here.'
+                                        : 'Receipts collected from members will appear here.',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 12, color: AppColors.slate400),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else
+                            ...displayedCols.map((col) => _buildReceiptCard(col)),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          );
+        },
       ),
     );
   }
@@ -7225,212 +7375,6 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  void _showAllFeeCollectionsModal() {
-    int localFilterTab = _feeCollectionTab;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (modalContext, setModalState) {
-            final activeCols = _feeCollections.where((c) => !_isCollectionFromRemovedMember(c)).toList();
-            final removedCols = _feeCollections.where((c) => _isCollectionFromRemovedMember(c)).toList();
-            final double activeTotal = activeCols.fold(0.0, (sum, c) => sum + c.collectedAmount);
-            final double removedTotal = removedCols.fold(0.0, (sum, c) => sum + c.collectedAmount);
-
-            final displayedCols = localFilterTab == 1
-                ? activeCols
-                : (localFilterTab == 2 ? removedCols : _feeCollections);
-
-            return Container(
-              height: MediaQuery.sizeOf(context).height * 0.75,
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.slate300,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Fee Collections',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.slate900,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Total ₹${_totalCollectedAmount.toInt()} · ${_feeCollections.length} Receipts Tracked',
-                            style: const TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        icon: const Icon(Icons.close_rounded, color: AppColors.slate500),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  const Divider(height: 1, color: AppColors.slate200),
-                  const SizedBox(height: 10),
-
-                  // Sub-totals for Active vs Removed Member Collections
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppColors.slate50,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.slate200),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              const Icon(Icons.check_circle_rounded, size: 14, color: AppColors.emerald600),
-                              const SizedBox(width: 6),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text('Active Members', style: TextStyle(fontSize: 10, color: AppColors.slate500, fontWeight: FontWeight.w600)),
-                                  Text('₹${activeTotal.toInt()} (${activeCols.length})', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: AppColors.emerald700)),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(width: 1, height: 28, color: AppColors.slate200),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Row(
-                            children: [
-                              const Icon(Icons.person_off_rounded, size: 14, color: AppColors.slate500),
-                              const SizedBox(width: 6),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text('Removed Members', style: TextStyle(fontSize: 10, color: AppColors.slate500, fontWeight: FontWeight.w600)),
-                                  Text('₹${removedTotal.toInt()} (${removedCols.length})', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: AppColors.slate700)),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Filter Segment Buttons
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _buildCollectionFilterPill(
-                          title: 'All (${_feeCollections.length})',
-                          isSelected: localFilterTab == 0,
-                          onTap: () {
-                            setModalState(() => localFilterTab = 0);
-                            setState(() => _feeCollectionTab = 0);
-                          },
-                        ),
-                        const SizedBox(width: 6),
-                        _buildCollectionFilterPill(
-                          title: 'Active Members (${activeCols.length})',
-                          isSelected: localFilterTab == 1,
-                          activeColor: AppColors.emerald600,
-                          onTap: () {
-                            setModalState(() => localFilterTab = 1);
-                            setState(() => _feeCollectionTab = 1);
-                          },
-                        ),
-                        const SizedBox(width: 6),
-                        _buildCollectionFilterPill(
-                          title: 'Removed Members (${removedCols.length})',
-                          isSelected: localFilterTab == 2,
-                          activeColor: AppColors.slate700,
-                          onTap: () {
-                            setModalState(() => localFilterTab = 2);
-                            setState(() => _feeCollectionTab = 2);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Scrollable List of Collections
-                  Expanded(
-                    child: displayedCols.isEmpty
-                        ? Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(Icons.receipt_long_outlined, size: 36, color: AppColors.slate400),
-                                const SizedBox(height: 8),
-                                Text(
-                                  localFilterTab == 1
-                                      ? 'No Collections from Active Members'
-                                      : (localFilterTab == 2
-                                          ? 'No Collections from Removed Members'
-                                          : 'No Fee Collections Yet'),
-                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.slate700),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  localFilterTab == 2
-                                      ? 'Collections from members who later left the library will appear here.'
-                                      : 'Receipts collected from members will appear here.',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(fontSize: 11, color: AppColors.slate400),
-                                ),
-                              ],
-                            ),
-                          )
-                        : ListView.builder(
-                            itemCount: displayedCols.length,
-                            itemBuilder: (context, idx) {
-                              final col = displayedCols[idx];
-                              return _buildReceiptCard(col);
-                            },
-                          ),
-                  ),
-                  const SizedBox(height: 10),
-                  CustomButton(
-                    label: 'Close',
-                    variant: ButtonVariant.ghost,
-                    onPressed: () => Navigator.pop(ctx),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
     );
   }
 

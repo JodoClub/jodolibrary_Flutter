@@ -18,20 +18,6 @@ class AppHaptics {
     } catch (_) {}
   }
 
-  /// Medium impact for pull-to-refresh and sheet presentation.
-  static void medium() {
-    try {
-      HapticFeedback.mediumImpact();
-    } catch (_) {}
-  }
-
-  /// Heavy impact for critical submissions or confirmations.
-  static void heavy() {
-    try {
-      HapticFeedback.heavyImpact();
-    } catch (_) {}
-  }
-
   /// Vibrates once when warning the user (e.g., first back press before exit).
   static void warning() {
     try {

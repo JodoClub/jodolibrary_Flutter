@@ -208,35 +208,4 @@ class LibraryBusinessModel {
       qrPayload: map['qrPayload']?.toString(),
     );
   }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'name': name,
-      'branchName': branchName,
-      'address': address,
-      'area': area,
-      'city': city,
-      'state': state,
-      'pincode': pincode,
-      'totalSeats': totalSeats,
-      'rating': rating,
-      'monthlyPrice': monthlyPrice,
-      'photos': photos,
-      'googleMapsUrl': googleMapsUrl,
-      'timing': timing,
-      'operatingDays': operatingDays,
-      'contactPhone': contactPhone,
-      'contactEmail': contactEmail,
-      'websiteUrl': websiteUrl,
-      'whatsappNumber': whatsappNumber,
-      'instagramUrl': instagramUrl,
-      'facebookUrl': facebookUrl,
-      'youtubeUrl': youtubeUrl,
-      'amenities': amenities,
-      'ownerName': ownerName,
-      'ownerUserId': ownerUserId,
-      'qrPayload': qrPayload,
-    };
-  }
 }

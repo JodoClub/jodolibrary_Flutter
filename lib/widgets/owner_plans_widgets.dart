@@ -6,6 +6,224 @@ import '../theme/app_theme.dart';
 import 'common_widgets.dart';
 import 'custom_button.dart';
 
+/// Opens the dedicated full page for managing Student Membership Seat Fee plans.
+Future<void> openStudentMembershipPlansPage(
+  BuildContext context, {
+  required List<LibraryPlanItem> initialPlans,
+  VoidCallback? onPlansChanged,
+}) async {
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => StudentMembershipPlansScreen(
+        initialPlans: initialPlans,
+        onPlansChanged: onPlansChanged,
+      ),
+    ),
+  );
+}
+
+class StudentMembershipPlansScreen extends StatefulWidget {
+  final List<LibraryPlanItem> initialPlans;
+  final VoidCallback? onPlansChanged;
+
+  const StudentMembershipPlansScreen({
+    super.key,
+    required this.initialPlans,
+    this.onPlansChanged,
+  });
+
+  @override
+  State<StudentMembershipPlansScreen> createState() => _StudentMembershipPlansScreenState();
+}
+
+class _StudentMembershipPlansScreenState extends State<StudentMembershipPlansScreen> {
+  late List<LibraryPlanItem> _plans;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _plans = List<LibraryPlanItem>.from(widget.initialPlans);
+    _refreshPlans();
+  }
+
+  Future<void> _refreshPlans() async {
+    if (!mounted) return;
+    setState(() => _loading = true);
+    final res = await ApiService.getOwnerPlans();
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      if (res.success && res.data != null) {
+        _plans = res.data!.map(LibraryPlanItem.fromJson).toList();
+      }
+    });
+  }
+
+  Future<void> _onAddPlan() async {
+    await showOwnerPlanEditorModal(
+      context,
+      onSaved: () async {
+        await _refreshPlans();
+        widget.onPlansChanged?.call();
+      },
+    );
+  }
+
+  Future<void> _onEditPlan(LibraryPlanItem plan) async {
+    await showOwnerPlanEditorModal(
+      context,
+      existing: plan,
+      onSaved: () async {
+        await _refreshPlans();
+        widget.onPlansChanged?.call();
+      },
+    );
+  }
+
+  Future<void> _onToggleActive(LibraryPlanItem plan) async {
+    final res = await ApiService.updateOwnerPlan(plan.id, isActive: !plan.isActive);
+    if (!mounted) return;
+    if (res.success) {
+      await _refreshPlans();
+      widget.onPlansChanged?.call();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res.message ?? 'Could not update plan status'),
+          backgroundColor: AppColors.rose600,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _onDeletePlan(LibraryPlanItem plan) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Delete Plan', style: TextStyle(fontWeight: FontWeight.w700)),
+        content: Text('Are you sure you want to delete "${plan.name}"? This action cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel', style: TextStyle(color: AppColors.slate600)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.rose600),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final res = await ApiService.deleteOwnerPlan(plan.id);
+    if (!mounted) return;
+    if (res.success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Plan deleted successfully'),
+          backgroundColor: AppColors.emerald600,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      await _refreshPlans();
+      widget.onPlansChanged?.call();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res.message ?? 'Could not delete plan'),
+          backgroundColor: AppColors.rose600,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeCount = _plans.where((p) => p.isActive).length;
+    return Scaffold(
+      backgroundColor: AppColors.slate50,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: AppColors.slate900,
+        elevation: 0,
+        surfaceTintColor: Colors.white,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Student Membership Seat Fee',
+              style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900, color: AppColors.slate900),
+            ),
+            Text(
+              '$activeCount active student fee plan${activeCount == 1 ? '' : 's'}',
+              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: AppColors.slate500),
+            ),
+          ],
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: TextButton.icon(
+              onPressed: _onAddPlan,
+              icon: const Icon(Icons.add_rounded, size: 18, color: AppColors.primary),
+              label: const Text(
+                'Add Plan',
+                style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.primary),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _refreshPlans,
+        color: AppColors.primary,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              margin: const EdgeInsets.only(bottom: 14),
+              decoration: BoxDecoration(
+                color: AppColors.primaryLight,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.indigo200),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.info_outline_rounded, size: 18, color: AppColors.primary),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Configure the shift timings and monthly/quarterly seat fees your students pay when joining your library.',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.slate700, height: 1.35),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            OwnerPlansCard(
+              plans: _plans,
+              loading: _loading,
+              onAddPlan: _onAddPlan,
+              onEditPlan: _onEditPlan,
+              onToggleActive: _onToggleActive,
+              onDeletePlan: _onDeletePlan,
+              showHeader: false,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class OwnerPlansCard extends StatelessWidget {
   final List<LibraryPlanItem> plans;
   final bool loading;
@@ -13,6 +231,7 @@ class OwnerPlansCard extends StatelessWidget {
   final void Function(LibraryPlanItem plan) onEditPlan;
   final Future<void> Function(LibraryPlanItem plan) onToggleActive;
   final Future<void> Function(LibraryPlanItem plan)? onDeletePlan;
+  final bool showHeader;
 
   const OwnerPlansCard({
     super.key,
@@ -22,6 +241,7 @@ class OwnerPlansCard extends StatelessWidget {
     required this.onEditPlan,
     required this.onToggleActive,
     this.onDeletePlan,
+    this.showHeader = true,
   });
 
   @override
@@ -38,68 +258,70 @@ class OwnerPlansCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(Icons.layers_rounded, color: AppColors.primary, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'MEMBERSHIP PLANS & SHIFTS',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.slate500,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$activeCount Active Plan${activeCount == 1 ? '' : 's'} Configured',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.slate900,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              InkWell(
-                onTap: onAddPlan,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          if (showHeader) ...[
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
                   decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(12),
+                    color: AppColors.primary.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: const Icon(Icons.layers_rounded, color: AppColors.primary, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.add_rounded, size: 16, color: Colors.white),
-                      SizedBox(width: 4),
+                      const Text(
+                        'STUDENT MEMBERSHIP SEAT FEE',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.slate500,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
                       Text(
-                        'Add Plan',
-                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Colors.white),
+                        '$activeCount Active Plan${activeCount == 1 ? '' : 's'} Configured',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.slate900,
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
+                InkWell(
+                  onTap: onAddPlan,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add_rounded, size: 16, color: Colors.white),
+                        SizedBox(width: 4),
+                        Text(
+                          'Add Plan',
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Colors.white),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           if (loading && plans.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 18),

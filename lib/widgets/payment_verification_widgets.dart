@@ -21,296 +21,196 @@ String? resolvePaymentImageUrl(String? raw) {
   return trimmed;
 }
 
-class OwnerPaymentProfileCard extends StatelessWidget {
-  final Map<String, dynamic>? paymentProfile;
-  final bool loading;
-  final VoidCallback onConfigureTap;
+/// Opens the dedicated full page for configuring Owner Direct Student Payments (UPI ID & QR code).
+Future<void> openOwnerDirectPaymentsPage(
+  BuildContext context, {
+  required Map<String, dynamic>? initialProfile,
+  required String defaultPayeeName,
+  VoidCallback? onSaved,
+}) async {
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => OwnerDirectPaymentsScreen(
+        initialProfile: initialProfile,
+        defaultPayeeName: defaultPayeeName,
+        onSaved: onSaved,
+      ),
+    ),
+  );
+}
 
-  const OwnerPaymentProfileCard({
+class OwnerDirectPaymentsScreen extends StatefulWidget {
+  final Map<String, dynamic>? initialProfile;
+  final String defaultPayeeName;
+  final VoidCallback? onSaved;
+
+  const OwnerDirectPaymentsScreen({
     super.key,
-    required this.paymentProfile,
-    required this.loading,
-    required this.onConfigureTap,
+    required this.initialProfile,
+    required this.defaultPayeeName,
+    this.onSaved,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final upiId = paymentProfile?['upiId']?.toString().trim() ?? '';
-    final payeeName = paymentProfile?['payeeName']?.toString().trim() ?? '';
-    final qrUrl = resolvePaymentImageUrl(paymentProfile?['customQrImageUrl']?.toString());
-    final hasAny = upiId.isNotEmpty || (qrUrl != null && qrUrl.isNotEmpty);
+  State<OwnerDirectPaymentsScreen> createState() => _OwnerDirectPaymentsScreenState();
+}
 
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.slate200),
+class _OwnerDirectPaymentsScreenState extends State<OwnerDirectPaymentsScreen> {
+  late final TextEditingController _upiCtrl;
+  late final TextEditingController _payeeCtrl;
+  String? _customQrUrl;
+  bool _uploadingQr = false;
+  bool _saving = false;
+  String? _errorMsg;
+  final _picker = ImagePicker();
+
+  @override
+  void initState() {
+    super.initState();
+    _upiCtrl = TextEditingController(
+      text: widget.initialProfile?['upiId']?.toString() ?? '',
+    );
+    final existingPayee = widget.initialProfile?['payeeName']?.toString().trim() ?? '';
+    _payeeCtrl = TextEditingController(
+      text: existingPayee.isNotEmpty ? existingPayee : widget.defaultPayeeName,
+    );
+    _customQrUrl = widget.initialProfile?['customQrImageUrl']?.toString();
+  }
+
+  @override
+  void dispose() {
+    _upiCtrl.dispose();
+    _payeeCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickAndUploadQr(ImageSource source) async {
+    try {
+      final picked = await _picker.pickImage(source: source, imageQuality: 88, maxWidth: 1200);
+      if (picked == null) return;
+      setState(() {
+        _uploadingQr = true;
+        _errorMsg = null;
+      });
+      final res = await ApiService.uploadOwnerPaymentQr(File(picked.path));
+      if (!mounted) return;
+      setState(() {
+        _uploadingQr = false;
+        if (res.success && res.data != null) {
+          _customQrUrl = res.data;
+        } else {
+          _errorMsg = res.message ?? 'Could not upload QR image';
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _uploadingQr = false;
+          _errorMsg = 'Failed to pick QR image';
+        });
+      }
+    }
+  }
+
+  Future<void> _save() async {
+    final upi = _upiCtrl.text.trim();
+    final payee = _payeeCtrl.text.trim();
+    final qr = _customQrUrl?.trim() ?? '';
+    if (upi.isEmpty && qr.isEmpty) {
+      setState(() => _errorMsg = 'Enter a UPI ID or upload a payment QR code image.');
+      return;
+    }
+    if (upi.isNotEmpty && !RegExp(r'^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$').hasMatch(upi)) {
+      setState(() => _errorMsg = 'Enter a valid UPI ID (e.g. name@okaxis)');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _errorMsg = null;
+    });
+    final res = await ApiService.updateOwnerPaymentProfile(
+      upiId: upi,
+      payeeName: payee.isNotEmpty ? payee : widget.defaultPayeeName,
+      customQrImageUrl: qr.isNotEmpty ? qr : null,
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (res.success) {
+      widget.onSaved?.call();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Direct payment settings saved'),
+          backgroundColor: AppColors.emerald600,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _errorMsg = res.message ?? 'Failed to save payment settings');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final resolvedQr = resolvePaymentImageUrl(_customQrUrl);
+    return Scaffold(
+      backgroundColor: AppColors.slate50,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: AppColors.slate900,
+        elevation: 0,
+        surfaceTintColor: Colors.white,
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Direct Student Payments',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: AppColors.slate900),
+            ),
+            Text(
+              'UPI ID & payment QR for student fees',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: AppColors.slate500),
+            ),
+          ],
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'OWNER UPI & QR PROFILE',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.slate400,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Direct Student Payments',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.slate900,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              TextButton.icon(
-                onPressed: loading ? null : onConfigureTap,
-                icon: Icon(
-                  hasAny ? Icons.edit_rounded : Icons.add_circle_outline_rounded,
-                  size: 16,
-                  color: AppColors.orange500,
-                ),
-                label: Text(
-                  hasAny ? 'Edit UPI / QR' : 'Setup UPI / QR',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.orange500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
-              child: Center(child: CircularProgressIndicator(color: AppColors.orange500)),
-            )
-          else if (!hasAny)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.amber50,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.amber500.withValues(alpha: 0.3)),
-              ),
-              child: const Text(
-                'Add your UPI ID and/or upload your payment QR code so enrolled students can pay their monthly fees directly to you.',
-                style: TextStyle(fontSize: 12, color: AppColors.slate700, height: 1.4),
-              ),
-            )
-          else
-            Row(
+          Container(
+            padding: const EdgeInsets.all(14),
+            margin: const EdgeInsets.only(bottom: 14),
+            decoration: BoxDecoration(
+              color: AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.indigo200),
+            ),
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (qrUrl != null && qrUrl.isNotEmpty)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Image.network(
-                      qrUrl,
-                      width: 72,
-                      height: 72,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        width: 72,
-                        height: 72,
-                        color: AppColors.slate100,
-                        alignment: Alignment.center,
-                        child: const Icon(Icons.qr_code_2_rounded, color: AppColors.slate400, size: 32),
-                      ),
-                    ),
-                  )
-                else
-                  Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      color: AppColors.indigo50,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(Icons.qr_code_rounded, color: AppColors.indigo600, size: 30),
-                  ),
-                const SizedBox(width: 14),
+                Icon(Icons.verified_user_outlined, size: 18, color: AppColors.primary),
+                SizedBox(width: 10),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (upiId.isNotEmpty)
-                        Text(
-                          upiId,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w900,
-                            color: AppColors.slate900,
-                          ),
-                        )
-                      else
-                        const Text(
-                          'Uploaded QR Code Active',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.emerald700,
-                          ),
-                        ),
-                      if (payeeName.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          'Payee: $payeeName',
-                          style: const TextStyle(fontSize: 11.5, color: AppColors.slate600),
-                        ),
-                      ],
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Visible only to your enrolled students',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.emerald600,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    'Shown only to students currently enrolled in your library so they can pay monthly fees directly to you.',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.slate700, height: 1.35),
                   ),
                 ),
               ],
             ),
-        ],
-      ),
-    );
-  }
-}
-
-Future<void> showOwnerPaymentProfileModal(
-  BuildContext context, {
-  required Map<String, dynamic>? initialProfile,
-  required String defaultPayeeName,
-  required VoidCallback onSaved,
-}) async {
-  final upiCtrl = TextEditingController(text: initialProfile?['upiId']?.toString() ?? '');
-  final payeeCtrl = TextEditingController(
-    text: (initialProfile?['payeeName']?.toString().trim().isNotEmpty ?? false)
-        ? initialProfile!['payeeName'].toString()
-        : defaultPayeeName,
-  );
-  String? customQrUrl = initialProfile?['customQrImageUrl']?.toString();
-  bool uploadingQr = false;
-  bool saving = false;
-  String? errorMsg;
-  final picker = ImagePicker();
-
-  await showDialog(
-    context: context,
-    barrierDismissible: false,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setModalState) {
-        Future<void> pickAndUploadQr(ImageSource source) async {
-          try {
-            final picked = await picker.pickImage(source: source, imageQuality: 88, maxWidth: 1200);
-            if (picked == null) return;
-            setModalState(() {
-              uploadingQr = true;
-              errorMsg = null;
-            });
-            final res = await ApiService.uploadOwnerPaymentQr(File(picked.path));
-            if (!ctx.mounted) return;
-            setModalState(() {
-              uploadingQr = false;
-              if (res.success && res.data != null) {
-                customQrUrl = res.data;
-              } else {
-                errorMsg = res.message ?? 'Could not upload QR image';
-              }
-            });
-          } catch (_) {
-            if (ctx.mounted) {
-              setModalState(() {
-                uploadingQr = false;
-                errorMsg = 'Failed to pick QR image';
-              });
-            }
-          }
-        }
-
-        Future<void> save() async {
-          final upi = upiCtrl.text.trim();
-          final payee = payeeCtrl.text.trim();
-          final qr = customQrUrl?.trim() ?? '';
-          if (upi.isEmpty && qr.isEmpty) {
-            setModalState(() => errorMsg = 'Enter a UPI ID or upload a payment QR code image.');
-            return;
-          }
-          if (upi.isNotEmpty && !RegExp(r'^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$').hasMatch(upi)) {
-            setModalState(() => errorMsg = 'Enter a valid UPI ID (e.g. name@okaxis)');
-            return;
-          }
-          setModalState(() {
-            saving = true;
-            errorMsg = null;
-          });
-          final res = await ApiService.updateOwnerPaymentProfile(
-            upiId: upi,
-            payeeName: payee.isNotEmpty ? payee : defaultPayeeName,
-            customQrImageUrl: qr.isNotEmpty ? qr : null,
-          );
-          if (!ctx.mounted) return;
-          setModalState(() => saving = false);
-          if (res.success) {
-            onSaved();
-            Navigator.of(ctx).pop();
-          } else {
-            setModalState(() => errorMsg = res.message ?? 'Failed to save payment settings');
-          }
-        }
-
-        final resolvedQr = resolvePaymentImageUrl(customQrUrl);
-
-        return Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(22),
+          ),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: AppColors.slate200),
+            ),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Owner Payment Profile',
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: AppColors.slate900),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: (saving || uploadingQr) ? null : () => Navigator.of(ctx).pop(),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
-                const Text(
-                  'Shown only to students currently enrolled in your library.',
-                  style: TextStyle(fontSize: 11.5, color: AppColors.slate500),
-                ),
-                const SizedBox(height: 16),
                 TextField(
-                  controller: upiCtrl,
+                  controller: _upiCtrl,
                   decoration: InputDecoration(
                     labelText: 'UPI ID (e.g. yourname@okicici)',
                     filled: true,
@@ -318,9 +218,9 @@ Future<void> showOwnerPaymentProfileModal(
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 TextField(
-                  controller: payeeCtrl,
+                  controller: _payeeCtrl,
                   decoration: InputDecoration(
                     labelText: 'Payee / Account Holder Name',
                     filled: true,
@@ -328,7 +228,7 @@ Future<void> showOwnerPaymentProfileModal(
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
                 const Text(
                   'UPLOAD PAYMENT QR CODE (PHONEPE / GPAY / PAYTM)',
                   style: TextStyle(
@@ -349,7 +249,7 @@ Future<void> showOwnerPaymentProfileModal(
                   ),
                   child: Column(
                     children: [
-                      if (uploadingQr)
+                      if (_uploadingQr)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 20),
                           child: CircularProgressIndicator(color: AppColors.orange500),
@@ -357,28 +257,38 @@ Future<void> showOwnerPaymentProfileModal(
                       else if (resolvedQr != null && resolvedQr.isNotEmpty) ...[
                         ClipRRect(
                           borderRadius: BorderRadius.circular(14),
-                          child: Image.network(resolvedQr, height: 150, fit: BoxFit.contain),
+                          child: Image.network(
+                            resolvedQr,
+                            height: 170,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const SizedBox(
+                              height: 100,
+                              child: Center(
+                                child: Icon(Icons.qr_code_2_rounded, size: 48, color: AppColors.slate400),
+                              ),
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 8),
                         TextButton.icon(
-                          onPressed: () => setModalState(() => customQrUrl = null),
+                          onPressed: () => setState(() => _customQrUrl = null),
                           icon: const Icon(Icons.delete_outline, size: 16, color: AppColors.rose600),
-                          label: const Text('Remove QR Image', style: TextStyle(color: AppColors.rose600, fontSize: 11)),
+                          label: const Text('Remove QR Image', style: TextStyle(color: AppColors.rose600, fontSize: 11.5)),
                         ),
                       ] else
                         const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
+                          padding: EdgeInsets.symmetric(vertical: 14),
                           child: Text(
                             'No custom QR uploaded yet',
                             style: TextStyle(fontSize: 12, color: AppColors.slate500),
                           ),
                         ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       Row(
                         children: [
                           Expanded(
                             child: OutlinedButton.icon(
-                              onPressed: uploadingQr ? null : () => pickAndUploadQr(ImageSource.gallery),
+                              onPressed: _uploadingQr ? null : () => _pickAndUploadQr(ImageSource.gallery),
                               icon: const Icon(Icons.photo_library_outlined, size: 16),
                               label: const Text('Gallery', style: TextStyle(fontSize: 12)),
                             ),
@@ -386,7 +296,7 @@ Future<void> showOwnerPaymentProfileModal(
                           const SizedBox(width: 8),
                           Expanded(
                             child: OutlinedButton.icon(
-                              onPressed: uploadingQr ? null : () => pickAndUploadQr(ImageSource.camera),
+                              onPressed: _uploadingQr ? null : () => _pickAndUploadQr(ImageSource.camera),
                               icon: const Icon(Icons.camera_alt_outlined, size: 16),
                               label: const Text('Camera', style: TextStyle(fontSize: 12)),
                             ),
@@ -396,22 +306,25 @@ Future<void> showOwnerPaymentProfileModal(
                     ],
                   ),
                 ),
-                if (errorMsg != null) ...[
-                  const SizedBox(height: 10),
-                  Text(errorMsg!, style: const TextStyle(color: AppColors.rose600, fontSize: 12, fontWeight: FontWeight.w700)),
+                if (_errorMsg != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _errorMsg!,
+                    style: const TextStyle(color: AppColors.rose600, fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
                 ],
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
                 CustomButton(
-                  label: saving ? 'Saving...' : 'Save Payment Settings',
-                  onPressed: (saving || uploadingQr) ? null : save,
+                  label: _saving ? 'Saving...' : 'Save Payment Settings',
+                  onPressed: (_saving || _uploadingQr) ? null : _save,
                 ),
               ],
             ),
           ),
-        );
-      },
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class OwnerPendingPaymentRequestsCard extends StatelessWidget {

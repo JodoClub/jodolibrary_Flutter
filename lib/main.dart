@@ -272,6 +272,10 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
   }
 
   Future<void> _restart() async {
+    final libId = NotificationService.instance.subscribedLibraryId;
+    if (libId != null && libId.isNotEmpty) {
+      await NotificationService.instance.unsubscribeFromLibrary(libId);
+    }
     await ApiService.logout();
     if (!mounted) return;
     setState(() {

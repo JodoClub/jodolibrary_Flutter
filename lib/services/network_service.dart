@@ -20,7 +20,6 @@ class NetworkService {
   bool get isOnline => _isOnline;
 
   bool _isDialogShowing = false;
-  bool get isDialogShowing => _isDialogShowing;
 
   final StreamController<bool> _controller = StreamController<bool>.broadcast();
   Stream<bool> get onConnectivityChanged => _controller.stream;

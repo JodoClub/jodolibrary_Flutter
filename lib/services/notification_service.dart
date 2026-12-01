@@ -193,12 +193,16 @@ class NotificationService {
     );
   }
 
+  String? _subscribedLibraryId;
+  String? get subscribedLibraryId => _subscribedLibraryId;
+
   /// Subscribe to a library announcement topic (e.g., library_uuid_123).
   Future<void> subscribeToLibrary(String libraryId) async {
     if (libraryId.trim().isEmpty) return;
     final topic = 'library_${libraryId.replaceAll('-', '_')}';
     try {
       await _messaging.subscribeToTopic(topic);
+      _subscribedLibraryId = libraryId;
       debugPrint('[FCM] Subscribed to topic: $topic');
     } catch (e) {
       debugPrint('[FCM] Failed to subscribe to topic $topic: $e');
@@ -211,6 +215,9 @@ class NotificationService {
     final topic = 'library_${libraryId.replaceAll('-', '_')}';
     try {
       await _messaging.unsubscribeFromTopic(topic);
+      if (_subscribedLibraryId == libraryId) {
+        _subscribedLibraryId = null;
+      }
       debugPrint('[FCM] Unsubscribed from topic: $topic');
     } catch (e) {
       debugPrint('[FCM] Failed to unsubscribe from topic $topic: $e');
