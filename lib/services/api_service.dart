@@ -2097,6 +2097,163 @@ class ApiService {
     }
   }
 
+  // --------------------------------------------------------------------------
+  // OWNER SUBSCRIPTION & RAZORPAY BILLING APIS
+  // --------------------------------------------------------------------------
+
+  /// Fetch owner subscription status, member limit, catalog, and payment history
+  static Future<ApiResponse<Map<String, dynamic>>> getOwnerSubscription() async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/subscription');
+      final response = await _client.get(uri, headers: _buildHeaders(token: token)).timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        return ApiResponse(success: true, data: json);
+      }
+      return ApiResponse(
+        success: false,
+        code: json['code'] as String?,
+        message: json['message']?.toString() ?? 'Failed to fetch subscription',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Validate a discount coupon against a selected plan
+  static Future<ApiResponse<Map<String, dynamic>>> validateSubscriptionCoupon({
+    required String planCode,
+    int? seatCount,
+    required String couponCode,
+  }) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/subscription/validate-coupon');
+      final response = await _client
+          .post(
+            uri,
+            headers: _buildHeaders(token: token),
+            body: jsonEncode({
+              'planCode': planCode,
+              if (seatCount != null) 'seatCount': seatCount,
+              'couponCode': couponCode.trim().toUpperCase(),
+            }),
+          )
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        return ApiResponse(success: true, data: json, message: json['message']?.toString());
+      }
+      return ApiResponse(
+        success: false,
+        code: json['code'] as String?,
+        message: json['message']?.toString() ?? 'Invalid coupon code',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Create Razorpay order or auto-debit subscription checkout
+  static Future<ApiResponse<Map<String, dynamic>>> createSubscriptionCheckout({
+    required String planCode,
+    int? seatCount,
+    String? couponCode,
+    bool enableAutoDebit = true,
+  }) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/subscription/checkout');
+      final response = await _client
+          .post(
+            uri,
+            headers: _buildHeaders(token: token),
+            body: jsonEncode({
+              'planCode': planCode,
+              if (seatCount != null) 'seatCount': seatCount,
+              if (couponCode != null && couponCode.trim().isNotEmpty)
+                'couponCode': couponCode.trim().toUpperCase(),
+              'enableAutoDebit': enableAutoDebit,
+            }),
+          )
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(success: true, data: json, message: json['message']?.toString());
+      }
+      return ApiResponse(
+        success: false,
+        code: json['code'] as String?,
+        message: json['message']?.toString() ?? 'Failed to initialize checkout',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Verify Razorpay payment signature (or sandbox test payment) and activate subscription
+  static Future<ApiResponse<Map<String, dynamic>>> verifySubscriptionPayment({
+    required String paymentRecordId,
+    String? razorpayPaymentId,
+    String? razorpayOrderId,
+    String? razorpaySubscriptionId,
+    String? razorpaySignature,
+    bool? sandboxApproved,
+    String? paymentMethod,
+  }) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/subscription/verify');
+      final response = await _client
+          .post(
+            uri,
+            headers: _buildHeaders(token: token),
+            body: jsonEncode({
+              'paymentRecordId': paymentRecordId,
+              if (razorpayPaymentId != null) 'razorpayPaymentId': razorpayPaymentId,
+              if (razorpayOrderId != null) 'razorpayOrderId': razorpayOrderId,
+              if (razorpaySubscriptionId != null) 'razorpaySubscriptionId': razorpaySubscriptionId,
+              if (razorpaySignature != null) 'razorpaySignature': razorpaySignature,
+              if (sandboxApproved != null) 'sandboxApproved': sandboxApproved,
+              if (paymentMethod != null) 'paymentMethod': paymentMethod,
+            }),
+          )
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(success: true, data: json, message: json['message']?.toString());
+      }
+      return ApiResponse(
+        success: false,
+        code: json['code'] as String?,
+        message: json['message']?.toString() ?? 'Payment verification failed',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Cancel recurring auto-debit mandate
+  static Future<ApiResponse<Map<String, dynamic>>> cancelSubscriptionAutopay() async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/subscription/cancel-autopay');
+      final response = await _client.post(uri, headers: _buildHeaders(token: token)).timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(success: true, data: json, message: json['message']?.toString());
+      }
+      return ApiResponse(
+        success: false,
+        code: json['code'] as String?,
+        message: json['message']?.toString() ?? 'Could not cancel auto-debit',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
   /// Logout from backend session and device credentials
   static Future<void> logout() async {
     try {

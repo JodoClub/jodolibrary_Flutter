@@ -19,6 +19,7 @@ import '../widgets/double_back_exit_scope.dart';
 import '../widgets/custom_button.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/owner_plans_widgets.dart';
+import '../widgets/owner_subscription_sheet.dart';
 import '../widgets/payment_verification_widgets.dart';
 import '../widgets/qr_code_widget.dart';
 import '../widgets/common_widgets.dart';
@@ -122,6 +123,8 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
   bool _loadingPaymentRequests = false;
   List<LibraryPlanItem> _ownerPlans = [];
   bool _loadingOwnerPlans = false;
+  Map<String, dynamic>? _ownerSubscription;
+  bool _loadingSubscription = false;
 
   @override
   void initState() {
@@ -135,6 +138,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     _loadPaymentProfile();
     _loadPaymentRequests();
     _loadOwnerPlans();
+    _loadOwnerSubscription();
   }
 
   Future<void> _refreshAllData() async {
@@ -147,7 +151,40 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
       _loadPaymentProfile(),
       _loadPaymentRequests(),
       _loadOwnerPlans(),
+      _loadOwnerSubscription(),
     ]);
+  }
+
+  Future<void> _loadOwnerSubscription() async {
+    if (!mounted) return;
+    setState(() => _loadingSubscription = true);
+    final res = await ApiService.getOwnerSubscription();
+    if (!mounted) return;
+    setState(() {
+      _loadingSubscription = false;
+      if (res.success && res.data != null) {
+        _ownerSubscription = res.data;
+      }
+    });
+  }
+
+  Future<bool> _openSubscriptionModal({String? triggerReason, bool reopenAddMemberOnUpgrade = false}) async {
+    final activated = await showOwnerSubscriptionSheet(
+      context,
+      triggerReason: triggerReason,
+      initialData: _ownerSubscription,
+      onActivated: () {
+        _loadOwnerSubscription();
+        _loadMembersData();
+      },
+    );
+    if (activated && mounted) {
+      await _loadOwnerSubscription();
+      if (reopenAddMemberOnUpgrade && mounted) {
+        _openAddMemberModal(bypassLimitCheck: true);
+      }
+    }
+    return activated;
   }
 
   Future<void> _loadOwnerPlans() async {
@@ -3588,6 +3625,9 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
               ),
               const SizedBox(height: 14),
 
+              _buildSubscriptionStatusCard(),
+              const SizedBox(height: 14),
+
               OwnerPlansCard(
                 plans: _ownerPlans,
                 loading: _loadingOwnerPlans,
@@ -5571,6 +5611,9 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
         );
         _loadMembersData();
         _loadFloorMapData();
+        _loadOwnerSubscription();
+      } else if (res.code == 'SUBSCRIPTION_REQUIRED' && mounted) {
+        await _openSubscriptionModal(triggerReason: res.message);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -5582,7 +5625,105 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     }
   }
 
-  void _openAddMemberModal() {
+  Widget _buildSubscriptionStatusCard() {
+    final status = _ownerSubscription?['status']?.toString() ?? 'FREE_TIER';
+    final planLabel = _ownerSubscription?['planLabel']?.toString() ?? 'Free Tier (Up to 10 Members)';
+    final isUnlimited = _ownerSubscription?['isUnlimited'] == true;
+    final used = (_ownerSubscription?['usedCapacity'] as num?)?.toInt() ?? _members.length;
+    final allowed = (_ownerSubscription?['totalAllowedMembers'] as num?)?.toInt() ?? 10;
+    final canAdd = _ownerSubscription?['canAddMember'] ?? (used < 10);
+    final daysRem = (_ownerSubscription?['daysRemaining'] as num?)?.toInt() ?? 0;
+    final autoRenew = _ownerSubscription?['autoRenew'] == true;
+
+    final isPaidOrTrial = status == 'ACTIVE' || status == 'TRIAL';
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isPaidOrTrial
+              ? const [AppColors.indigo950, AppColors.indigo900]
+              : const [AppColors.primary, AppColors.indigo800],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  status.replaceAll('_', ' '),
+                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                _loadingSubscription
+                    ? 'Syncing...'
+                    : isUnlimited
+                        ? '$used / Unlimited'
+                        : '$used / $allowed Slots',
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            planLabel,
+            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: Colors.white),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isUnlimited
+                ? 'Unlimited member slots active${daysRem > 0 ? " • $daysRem days remaining" : ""}${autoRenew ? " • Auto-Debit ON" : ""}'
+                : canAdd
+                    ? '${allowed - used} member slots available before upgrade is needed'
+                    : 'Member limit reached! Upgrade for Rs 10/seat/mo or Rs 499/mo Unlimited.',
+            style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.35),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () => _openSubscriptionModal(),
+              icon: const Icon(Icons.workspace_premium_rounded, size: 17),
+              label: Text(
+                isPaidOrTrial ? 'Manage Plan & Payments' : 'Upgrade / Buy Extra Seats',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: AppColors.primary,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openAddMemberModal({bool bypassLimitCheck = false}) {
+    if (!bypassLimitCheck && _ownerSubscription != null && _ownerSubscription!['canAddMember'] == false) {
+      final used = (_ownerSubscription?['usedCapacity'] as num?)?.toInt() ?? 10;
+      final allowed = (_ownerSubscription?['totalAllowedMembers'] as num?)?.toInt() ?? 10;
+      _openSubscriptionModal(
+        triggerReason:
+            'Your limit of $allowed members ($used used) is reached. Buy extra seats (Rs 10/seat/mo) or upgrade to Unlimited (Rs 499/mo) to add more members.',
+        reopenAddMemberOnUpgrade: true,
+      );
+      return;
+    }
     int step = 1; // 1: Search & verify student, 2: Seat, shift & plan allocation
     final phoneCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
@@ -6578,6 +6719,15 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                 );
                                 _loadMembersData();
                                 _loadFloorMapData();
+                                _loadOwnerSubscription();
+                              } else if (res.code == 'SUBSCRIPTION_REQUIRED') {
+                                Navigator.of(ctx).pop();
+                                if (mounted) {
+                                  await _openSubscriptionModal(
+                                    triggerReason: res.message,
+                                    reopenAddMemberOnUpgrade: true,
+                                  );
+                                }
                               } else {
                                 setModalState(() => globalError = res.message ?? 'Failed to send request');
                               }
