@@ -228,6 +228,314 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
     }
   }
 
+  Future<void> _openRequestJoinModal({int? preselectedSeatNumber}) async {
+    final libId = _library.id.isNotEmpty ? _library.id : (widget.libraryId ?? '');
+    if (libId.isEmpty || libId == 'default') {
+      _showToast('Unavailable', 'Library ID missing for admission request.');
+      return;
+    }
+
+    final activePlans = _libraryPlans.where((p) => p.isActive).toList();
+    LibraryPlanItem? selectedPlan = activePlans.isNotEmpty ? activePlans.first : null;
+    String selectedDuration = '1m';
+    final availableSeatNums = <int>[];
+    for (final s in _seatsList) {
+      if (s is Map) {
+        final st = s['status']?.toString().toLowerCase() ?? '';
+        final numVal = (s['seatNumber'] as num?)?.toInt();
+        if (numVal != null && numVal > 0 && !st.contains('occupied') && !st.contains('reserved')) {
+          availableSeatNums.add(numVal);
+        }
+      }
+    }
+    int? chosenSeat = preselectedSeatNumber;
+    if (chosenSeat == null && _selectedSeatForDetails != null) {
+      final selSt = _selectedSeatForDetails!['status']?.toString().toLowerCase() ?? '';
+      final selNum = (_selectedSeatForDetails!['seatNumber'] as num?)?.toInt();
+      if (selNum != null && !selSt.contains('occupied') && !selSt.contains('reserved')) {
+        chosenSeat = selNum;
+      }
+    }
+    bool submitting = false;
+    String? errorMsg;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) {
+          final feeVal = selectedPlan != null
+              ? selectedPlan!.feeForDuration(selectedDuration).toInt()
+              : _library.monthlyPrice.toInt();
+
+          return Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+            ),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              14,
+              20,
+              24 + MediaQuery.viewInsetsOf(modalCtx).bottom,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.slate300,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryLight,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Icon(Icons.event_seat_rounded, color: AppColors.primary, size: 22),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Request Seat / Admission',
+                              style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900, color: AppColors.slate900),
+                            ),
+                            Text(
+                              _library.displayName,
+                              style: const TextStyle(fontSize: 12, color: AppColors.slate500, fontWeight: FontWeight.w600),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: submitting ? null : () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close_rounded, color: AppColors.slate500),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  if (activePlans.isNotEmpty) ...[
+                    const Text(
+                      'CHOOSE SHIFT / PLAN',
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppColors.slate500, letterSpacing: 0.7),
+                    ),
+                    const SizedBox(height: 8),
+                    ...activePlans.map((p) {
+                      final isSel = selectedPlan?.id == p.id;
+                      return GestureDetector(
+                        onTap: submitting ? null : () => setModalState(() => selectedPlan = p),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: isSel ? AppColors.primaryLight : AppColors.slate50,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: isSel ? AppColors.primary : AppColors.slate200, width: isSel ? 1.5 : 1),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                isSel ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                                size: 18,
+                                color: isSel ? AppColors.primary : AppColors.slate400,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(p.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.slate900)),
+                                    Text(p.shiftTiming, style: const TextStyle(fontSize: 11, color: AppColors.slate600)),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                '₹${p.price1m.toInt()}/mo',
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: AppColors.primary),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 10),
+                  ],
+
+                  const Text(
+                    'DURATION',
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppColors.slate500, letterSpacing: 0.7),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      for (final code in const ['1m', '3m', '6m']) ...[
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: submitting ? null : () => setModalState(() => selectedDuration = code),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              decoration: BoxDecoration(
+                                color: selectedDuration == code ? AppColors.primary : AppColors.slate50,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: selectedDuration == code ? AppColors.primary : AppColors.slate200,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                code == '1m' ? '1 Month' : (code == '3m' ? '3 Months' : '6 Months'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: selectedDuration == code ? Colors.white : AppColors.slate700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (code != '6m') const SizedBox(width: 8),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+
+                  const Text(
+                    'PREFERRED SEAT (OPTIONAL)',
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppColors.slate500, letterSpacing: 0.7),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      color: AppColors.slate50,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.slate200),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<int?>(
+                        value: (chosenSeat != null && availableSeatNums.contains(chosenSeat)) ? chosenSeat : null,
+                        isExpanded: true,
+                        items: [
+                          const DropdownMenuItem<int?>(
+                            value: null,
+                            child: Text('Any Available Desk (Owner assigns)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                          ),
+                          ...availableSeatNums.map((n) => DropdownMenuItem<int?>(
+                                value: n,
+                                child: Text('Seat #$n (Vacant)', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                              )),
+                        ],
+                        onChanged: submitting ? null : (val) => setModalState(() => chosenSeat = val),
+                      ),
+                    ),
+                  ),
+                  if (feeVal > 0) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.emerald50,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.emerald200),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Estimated Plan Fee',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.emerald800),
+                          ),
+                          Text(
+                            '₹$feeVal',
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.emerald700),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (errorMsg != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      errorMsg!,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.rose600),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  ElevatedButton.icon(
+                    onPressed: submitting
+                        ? null
+                        : () async {
+                            setModalState(() {
+                              submitting = true;
+                              errorMsg = null;
+                            });
+                            final res = await ApiService.studentRequestLibraryJoin(
+                              libraryId: libId,
+                              seatNumber: chosenSeat,
+                              planId: selectedPlan?.id,
+                              planName: selectedPlan?.name,
+                              shiftTiming: selectedPlan?.shiftTiming ?? (_library.timing.isNotEmpty ? _library.timing : null),
+                              durationType: selectedDuration,
+                            );
+                            if (!ctx.mounted) return;
+                            setModalState(() => submitting = false);
+                            if (res.success) {
+                              Navigator.pop(ctx);
+                              _showToast(
+                                'Request Sent!',
+                                res.message ?? 'Library owner will review and confirm your desk shortly.',
+                              );
+                            } else {
+                              setModalState(() {
+                                errorMsg = res.message ?? 'Could not send request. Please try again.';
+                              });
+                            }
+                          },
+                    icon: submitting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.send_rounded, size: 18),
+                    label: Text(
+                      submitting ? 'Sending Request...' : 'Send Admission Request',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _shareLibrary() {
     _showShareModal();
   }
@@ -841,21 +1149,44 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
               const SizedBox(width: 10),
               Expanded(
                 flex: 3,
-                child: ElevatedButton.icon(
-                  onPressed: _openWhatsApp,
-                  icon: const Icon(Icons.chat_bubble_rounded, size: 16),
-                  label: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Enquire on WhatsApp'),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.secondaryDark,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    elevation: 0,
-                    textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                  ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () => _openRequestJoinModal(),
+                        icon: const Icon(Icons.event_seat_rounded, size: 16),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Request Seat'),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          elevation: 0,
+                          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Tooltip(
+                      message: 'Enquire on WhatsApp',
+                      child: InkWell(
+                        onTap: _openWhatsApp,
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          height: 46,
+                          width: 46,
+                          decoration: BoxDecoration(
+                            color: AppColors.secondaryDark,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 19),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -992,12 +1323,16 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
         children: [
           Icon(icon, size: 13, color: textColor),
           const SizedBox(width: 5),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: textColor,
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: textColor,
+              ),
             ),
           ),
         ],
@@ -1101,12 +1436,16 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
             children: const [
               Icon(Icons.schedule_rounded, color: AppColors.primary, size: 18),
               SizedBox(width: 8),
-              Text(
-                'Operating Hours & Schedule',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.slate900,
+              Expanded(
+                child: Text(
+                  'Operating Hours & Schedule',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.slate900,
+                  ),
                 ),
               ),
             ],
@@ -1154,12 +1493,16 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
             children: [
               Icon(icon, size: 14, color: AppColors.slate500),
               const SizedBox(width: 6),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.slate500,
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.slate500,
+                  ),
                 ),
               ),
             ],
@@ -1354,20 +1697,27 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: const [
-                  Icon(Icons.stars_rounded, color: AppColors.orange500, size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    'Facilities & Amenities',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.slate900,
+              Expanded(
+                child: Row(
+                  children: const [
+                    Icon(Icons.stars_rounded, color: AppColors.orange500, size: 18),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Facilities & Amenities',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.slate900,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -1733,19 +2083,25 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: const [
-                  Icon(Icons.chair_alt_rounded, color: AppColors.primary, size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    'Desk Capacity & Live Availability',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.slate900,
+              Expanded(
+                child: Row(
+                  children: const [
+                    Icon(Icons.chair_alt_rounded, color: AppColors.primary, size: 18),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Desk Capacity & Live Availability',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.slate900,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               if (_isLoadingSeats || _isLoadingPlans)
                 const SizedBox(
@@ -1971,14 +2327,19 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: const [
-                      Text(
-                        'Live Seat & Timing Plan',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.slate900,
+                      Expanded(
+                        child: Text(
+                          'Live Seat & Timing Plan',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.slate900,
+                          ),
                         ),
                       ),
+                      SizedBox(width: 8),
                       Text(
                         'Tap desk for timing',
                         style: TextStyle(

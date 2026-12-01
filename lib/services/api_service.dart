@@ -2254,6 +2254,193 @@ class ApiService {
     }
   }
 
+  /// Get sent announcements / notices for the authenticated owner's library
+  static Future<ApiResponse<List<Map<String, dynamic>>>> getOwnerAnnouncements() async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/announcements');
+      final response = await _client
+          .get(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final raw = (json['announcements'] as List?) ?? const [];
+        return ApiResponse(
+          success: true,
+          data: raw.whereType<Map<String, dynamic>>().toList(),
+        );
+      }
+      return ApiResponse(
+        success: false,
+        code: json['code'] as String?,
+        message: json['message']?.toString() ?? 'Could not load notices',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Broadcast a notice / announcement to all active students in the owner's library
+  static Future<ApiResponse<Map<String, dynamic>>> sendOwnerAnnouncement({
+    required String title,
+    required String message,
+  }) async {
+    final cleanTitle = title.trim();
+    final cleanMsg = message.trim();
+    if (cleanTitle.length < 3 || cleanMsg.length < 5) {
+      return ApiResponse(
+        success: false,
+        code: 'INVALID_ANNOUNCEMENT',
+        message: 'Enter a notice title (min 3 chars) and message (min 5 chars).',
+      );
+    }
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/announcements');
+      final response = await _client
+          .post(
+            uri,
+            headers: _buildHeaders(token: token),
+            body: jsonEncode({
+              'title': cleanTitle,
+              'message': cleanMsg,
+            }),
+          )
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(
+          success: true,
+          data: json,
+          message: json['message']?.toString() ?? 'Notice sent to students',
+        );
+      }
+      return ApiResponse(
+        success: false,
+        code: json['code'] as String?,
+        message: json['message']?.toString() ?? 'Failed to send notice',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Student initiates an admission / seat request from Explore (POST /student/memberships/request-join)
+  static Future<ApiResponse<Map<String, dynamic>>> studentRequestLibraryJoin({
+    required String libraryId,
+    int? seatNumber,
+    String? planId,
+    String? planName,
+    String? shiftTiming,
+    String durationType = '1m',
+  }) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/student/memberships/request-join');
+      final response = await _client
+          .post(
+            uri,
+            headers: _buildHeaders(token: token),
+            body: jsonEncode({
+              'libraryId': libraryId,
+              if (seatNumber != null && seatNumber > 0) 'seatNumber': seatNumber,
+              if (planId != null && planId.isNotEmpty) 'planId': planId,
+              if (planName != null && planName.isNotEmpty) 'planName': planName,
+              if (shiftTiming != null && shiftTiming.isNotEmpty) 'shiftTiming': shiftTiming,
+              'durationType': durationType,
+            }),
+          )
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(
+          success: true,
+          data: json,
+          message: json['message']?.toString() ?? 'Admission request sent to library owner',
+        );
+      }
+      return ApiResponse(
+        success: false,
+        code: json['code'] as String?,
+        message: json['message']?.toString() ?? 'Could not submit admission request',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Owner approves an incoming student join request and assigns a seat (POST /owner/members/requests/{id}/approve)
+  static Future<ApiResponse<Map<String, dynamic>>> approveStudentJoinRequest(
+    String requestId, {
+    String? assignedSeat,
+    String? lockerNumber,
+  }) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/members/requests/$requestId/approve');
+      final response = await _client
+          .post(
+            uri,
+            headers: _buildHeaders(token: token),
+            body: jsonEncode({
+              if (assignedSeat != null && assignedSeat.isNotEmpty) 'assignedSeat': assignedSeat,
+              if (lockerNumber != null && lockerNumber.isNotEmpty) 'lockerNumber': lockerNumber,
+            }),
+          )
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(
+          success: true,
+          data: json,
+          message: json['message']?.toString() ?? 'Admission request approved',
+        );
+      }
+      return ApiResponse(
+        success: false,
+        code: json['code'] as String?,
+        message: json['message']?.toString() ?? 'Could not approve request',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Owner declines an incoming student join request (POST /owner/members/requests/{id}/reject)
+  static Future<ApiResponse<Map<String, dynamic>>> rejectStudentJoinRequest(
+    String requestId, {
+    String? reason,
+  }) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/members/requests/$requestId/reject');
+      final response = await _client
+          .post(
+            uri,
+            headers: _buildHeaders(token: token),
+            body: jsonEncode({
+              if (reason != null && reason.isNotEmpty) 'reason': reason,
+            }),
+          )
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(
+          success: true,
+          data: json,
+          message: json['message']?.toString() ?? 'Request declined',
+        );
+      }
+      return ApiResponse(
+        success: false,
+        code: json['code'] as String?,
+        message: json['message']?.toString() ?? 'Could not decline request',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
   /// Logout from backend session and device credentials
   static Future<void> logout() async {
     try {
@@ -2267,5 +2454,49 @@ class ApiService {
       await GoogleAuthService.signOut();
     } catch (_) {}
     await AuthStorage.clearSession();
+  }
+
+  /// Permanently delete authenticated user account with mandatory reason (POST /auth/delete-account)
+  static Future<ApiResponse<Map<String, dynamic>>> deleteAccount({
+    required String reason,
+  }) async {
+    final trimmed = reason.trim();
+    if (trimmed.length < 3) {
+      return ApiResponse(
+        success: false,
+        code: 'DELETE_REASON_REQUIRED',
+        message: 'Please tell us why you are deleting your account (minimum 3 characters).',
+      );
+    }
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/auth/delete-account');
+      final response = await _client
+          .post(
+            uri,
+            headers: _buildHeaders(token: token),
+            body: jsonEncode({'reason': trimmed}),
+          )
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        try {
+          await GoogleAuthService.signOut();
+        } catch (_) {}
+        await AuthStorage.clearSession();
+        return ApiResponse(
+          success: true,
+          data: json,
+          message: json['message']?.toString() ?? 'Account deleted permanently.',
+        );
+      }
+      return ApiResponse(
+        success: false,
+        code: json['code'] as String?,
+        message: json['message']?.toString() ?? 'Could not delete account.',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
   }
 }

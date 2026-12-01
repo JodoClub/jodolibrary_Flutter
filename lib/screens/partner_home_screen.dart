@@ -18,11 +18,13 @@ import '../utils/app_haptics.dart';
 import '../widgets/double_back_exit_scope.dart';
 import '../widgets/custom_button.dart';
 import '../widgets/notifications_sheet.dart';
+import '../widgets/owner_announcements_page.dart';
 import '../widgets/owner_plans_widgets.dart';
 import '../widgets/owner_subscription_sheet.dart';
 import '../widgets/payment_verification_widgets.dart';
 import '../widgets/qr_code_widget.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/delete_account_sheet.dart';
 import '../widgets/password_reset_sheet.dart';
 import 'library_details_screen.dart';
 import 'owner_business_profile_screen.dart';
@@ -876,7 +878,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                       onTap: () => _openAddMemberModal(),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: _buildOwnerAction(
                       icon: Icons.qr_code_2_rounded,
@@ -884,6 +886,16 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                       bg: AppColors.emerald50,
                       color: AppColors.emerald600,
                       onTap: () => _openStandeeQRModal(),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _buildOwnerAction(
+                      icon: Icons.campaign_rounded,
+                      label: 'Send Notice',
+                      bg: AppColors.indigo50,
+                      color: AppColors.primary,
+                      onTap: () => openOwnerAnnouncementsPage(context),
                     ),
                   ),
                 ],
@@ -2421,9 +2433,13 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                       ),
                       const SizedBox(height: 12),
                       ..._pendingRequests.map((req) {
+                        final reqId = req['requestId']?.toString() ?? '';
+                        final initiatedBy = (req['initiatedBy']?.toString() ?? 'OWNER').toUpperCase();
+                        final isIncoming = initiatedBy == 'STUDENT';
                         final sName = req['studentName']?.toString() ?? 'Student';
                         final sPhone = req['studentPhone']?.toString() ?? '';
                         final seatLbl = req['seatLabel']?.toString() ?? 'Seat';
+                        final seatNum = (req['seatNumber'] as num?)?.toInt() ?? 0;
                         final plan = req['planName']?.toString() ?? 'Monthly Plan';
                         final timing = req['shiftTiming']?.toString() ?? 'Full Day';
                         final fee = req['monthlyFee']?.toString() ?? '';
@@ -2433,38 +2449,110 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                           decoration: BoxDecoration(
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: AppColors.amber100),
+                            border: Border.all(color: isIncoming ? AppColors.indigo200 : AppColors.amber100),
                           ),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Container(
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  color: AppColors.amber50,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  sName.isNotEmpty ? sName.substring(0, 1).toUpperCase() : 'S',
-                                  style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.amber800),
-                                ),
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      color: isIncoming ? AppColors.indigo50 : AppColors.amber50,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      sName.isNotEmpty ? sName.substring(0, 1).toUpperCase() : 'S',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        color: isIncoming ? AppColors.primary : AppColors.amber800,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                sName,
+                                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.slate900),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                            if (isIncoming) ...[
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.primaryLight,
+                                                  borderRadius: BorderRadius.circular(6),
+                                                ),
+                                                child: const Text(
+                                                  'Student Request',
+                                                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.primary),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        Text('$seatLbl · $plan', style: const TextStyle(fontSize: 10.5, color: AppColors.slate600)),
+                                        Text('Timing: $timing', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.primary)),
+                                        if (sPhone.isNotEmpty)
+                                          Text(sPhone, style: const TextStyle(fontSize: 10, color: AppColors.slate400)),
+                                      ],
+                                    ),
+                                  ),
+                                  if (fee.isNotEmpty)
+                                    Text('₹$fee/mo', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.emerald600)),
+                                ],
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                              if (isIncoming && reqId.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                Row(
                                   children: [
-                                    Text(sName, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.slate900)),
-                                    Text('$seatLbl · $plan', style: const TextStyle(fontSize: 10.5, color: AppColors.slate600)),
-                                    Text('Timing: $timing', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.primary)),
-                                    if (sPhone.isNotEmpty)
-                                      Text(sPhone, style: const TextStyle(fontSize: 10, color: AppColors.slate400)),
+                                    Expanded(
+                                      child: OutlinedButton(
+                                        onPressed: () => _handleOwnerDeclineJoinRequest(reqId, sName),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: AppColors.rose600,
+                                          side: const BorderSide(color: AppColors.rose200),
+                                          padding: const EdgeInsets.symmetric(vertical: 8),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                        ),
+                                        child: const Text('Decline', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: ElevatedButton(
+                                        onPressed: () => _handleOwnerApproveJoinRequest(
+                                          reqId: reqId,
+                                          studentName: sName,
+                                          preferredSeatNumber: seatNum,
+                                        ),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: AppColors.emerald600,
+                                          foregroundColor: Colors.white,
+                                          elevation: 0,
+                                          padding: const EdgeInsets.symmetric(vertical: 8),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                        ),
+                                        child: Text(
+                                          seatNum > 0 ? 'Approve Seat #$seatNum' : 'Assign Seat & Approve',
+                                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
-                              ),
-                              if (fee.isNotEmpty)
-                                Text('₹$fee/mo', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.emerald600)),
+                              ],
                             ],
                           ),
                         );
@@ -3567,7 +3655,16 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
               _buildFeeCollectionsTile(),
               const SizedBox(height: 14),
 
+              _buildAnnouncementsTile(),
+              const SizedBox(height: 14),
+
               const ProfileSettingsTile(),
+              const SizedBox(height: 14),
+
+              DeleteAccountTile(
+                isOwner: true,
+                onDeleted: widget.onLogout,
+              ),
               const SizedBox(height: 14),
 
               CustomButton(
@@ -5638,6 +5735,145 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                   Text(
                     subtitle,
                     style: const TextStyle(fontSize: 11.5, color: AppColors.slate500),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.slate400),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleOwnerApproveJoinRequest({
+    required String reqId,
+    required String studentName,
+    required int preferredSeatNumber,
+  }) async {
+    String? assignedSeat = preferredSeatNumber > 0 ? '$preferredSeatNumber' : null;
+    if (assignedSeat == null) {
+      final avail = _floorMapSeats
+          .where((s) => s.status.toLowerCase().contains('available'))
+          .map((s) => s.number)
+          .toList();
+      if (avail.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No available seats left on your floor map to assign.'),
+            backgroundColor: AppColors.rose600,
+          ),
+        );
+        return;
+      }
+      int selectedSeat = avail.first;
+      final confirmed = await showDialog<int>(
+        context: context,
+        builder: (dCtx) => StatefulBuilder(
+          builder: (dCtx, setDialogState) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Text('Assign Seat for $studentName', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            content: DropdownButtonFormField<int>(
+              initialValue: selectedSeat,
+              decoration: InputDecoration(
+                labelText: 'Select Available Seat',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              items: avail
+                  .map((n) => DropdownMenuItem<int>(value: n, child: Text('Seat #$n')))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setDialogState(() => selectedSeat = v);
+              },
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () => Navigator.pop(dCtx, selectedSeat),
+                child: const Text('Approve & Assign'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (confirmed == null || !mounted) return;
+      assignedSeat = '$confirmed';
+    }
+
+    final res = await ApiService.approveStudentJoinRequest(reqId, assignedSeat: assignedSeat);
+    if (!mounted) return;
+    if (res.success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res.message ?? '$studentName admitted to Seat #$assignedSeat'),
+          backgroundColor: AppColors.emerald600,
+        ),
+      );
+      _refreshAllData();
+    } else if (res.code == 'SUBSCRIPTION_LIMIT_REACHED') {
+      await _openSubscriptionModal(triggerReason: res.message);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res.message ?? 'Could not approve request'),
+          backgroundColor: AppColors.rose600,
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleOwnerDeclineJoinRequest(String reqId, String studentName) async {
+    final res = await ApiService.rejectStudentJoinRequest(reqId);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res.message ?? (res.success ? 'Declined request from $studentName' : 'Failed to decline')),
+        backgroundColor: res.success ? AppColors.orange600 : AppColors.rose600,
+      ),
+    );
+    if (res.success) {
+      _loadMembersData();
+    }
+  }
+
+  Widget _buildAnnouncementsTile() {
+    return InkWell(
+      onTap: () => openOwnerAnnouncementsPage(context),
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.slate200),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: AppColors.primaryLight,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.campaign_rounded, size: 20, color: AppColors.primary),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Library Notices & Announcements',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.slate900,
+                    ),
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    'Send holiday, timing & maintenance alerts to students',
+                    style: TextStyle(fontSize: 11.5, color: AppColors.slate500),
                   ),
                 ],
               ),

@@ -509,6 +509,12 @@ class _NotificationsDialogState extends State<_NotificationsDialog> {
           AppColors.orange50,
           AppColors.orange600,
         );
+      case 'ANNOUNCEMENT':
+        return const _NotifStyle(
+          Icons.campaign_rounded,
+          AppColors.primaryLight,
+          AppColors.primary,
+        );
       case 'SEAT_CHANGED':
         return const _NotifStyle(
           Icons.event_seat_outlined,

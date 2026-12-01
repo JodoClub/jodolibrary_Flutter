@@ -18,6 +18,7 @@ import '../widgets/brand_logo.dart';
 import '../widgets/custom_button.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/double_back_exit_scope.dart';
+import '../widgets/delete_account_sheet.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/password_reset_sheet.dart';
 import '../widgets/payment_verification_widgets.dart';
@@ -4509,6 +4510,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                 ),
               const SizedBox(height: 14),
               const ProfileSettingsTile(),
+              const SizedBox(height: 14),
+              DeleteAccountTile(
+                isOwner: false,
+                onDeleted: widget.onLogout,
+              ),
               const SizedBox(height: 14),
               CustomButton(
                 label: 'Log out / Switch account',
