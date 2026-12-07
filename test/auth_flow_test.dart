@@ -27,6 +27,8 @@ void main() {
 
     expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.text('Login with Mobile & Password'), findsOneWidget);
+    expect(find.text('Are you a Library Owner?'), findsOneWidget);
+    expect(find.text('List Library →'), findsOneWidget);
     expect(find.text('Continue with Google (Student)'), findsNothing);
     expect(find.text('Continue with Google (Library Owner)'), findsNothing);
 
