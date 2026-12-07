@@ -484,27 +484,54 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            RichText(
-                              text: const TextSpan(
-                                text: 'Find, Book &\nManage ',
-                                style: TextStyle(
-                                  fontSize: 22.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.slate900,
-                                  height: 1.14,
-                                  letterSpacing: -0.6,
-                                ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  TextSpan(
-                                    text: 'Study\nSpaces',
-                                    style: TextStyle(color: _accentGreen),
+                                  RichText(
+                                    text: const TextSpan(
+                                      text: 'One app for ',
+                                      style: TextStyle(
+                                        fontSize: 21,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF0F1D3A),
+                                        height: 1.16,
+                                        letterSpacing: -0.5,
+                                      ),
+                                      children: [
+                                        TextSpan(
+                                          text: 'study\n',
+                                          style: TextStyle(color: Color(0xFF1D5CD7)),
+                                        ),
+                                        TextSpan(
+                                          text: 'desks ',
+                                          style: TextStyle(color: _accentGreen),
+                                        ),
+                                        TextSpan(
+                                          text: '& ',
+                                          style: TextStyle(color: Color(0xFF0F1D3A)),
+                                        ),
+                                        TextSpan(
+                                          text: 'libraries.',
+                                          style: TextStyle(color: _accentGreen),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  SizedBox(
+                                    width: 58,
+                                    height: 6,
+                                    child: CustomPaint(painter: _YellowCurveUnderlinePainter()),
                                   ),
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 8),
                             const Text(
-                              'One app for students & library owners — discover desks, track seats, and manage fees.',
+                              'For students & library owners — discover nearby desks, mark attendance, and manage fees.',
                               style: TextStyle(
                                 fontSize: 11.8,
                                 fontWeight: FontWeight.w500,
@@ -527,6 +554,26 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
       },
     );
   }
+}
+
+class _YellowCurveUnderlinePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(1, size.height * 0.85)
+      ..quadraticBezierTo(size.width * 0.48, 0, size.width - 1, size.height * 0.45);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFFFACC15)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _FeatureMiniCard extends StatelessWidget {

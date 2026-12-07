@@ -25,6 +25,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
+    expect(find.textContaining('One app for study', findRichText: true), findsOneWidget);
     expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.text('Login with Mobile & Password'), findsOneWidget);
     expect(find.text('Are you a Library Owner?'), findsOneWidget);
