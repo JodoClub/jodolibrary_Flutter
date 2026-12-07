@@ -6,11 +6,13 @@ import 'screens/dashboard_landing_screen.dart';
 import 'screens/mobile_screen.dart';
 import 'screens/owner_setup_screen.dart';
 import 'screens/partner_home_screen.dart';
+import 'screens/role_selection_screen.dart';
 import 'screens/student_home_screen.dart';
 import 'screens/student_setup_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'services/api_service.dart';
 import 'services/auth_storage.dart';
+import 'services/google_auth_service.dart';
 import 'services/network_service.dart';
 import 'services/notification_service.dart';
 import 'theme/app_theme.dart';
@@ -107,6 +109,7 @@ class JodoRootFlow extends StatefulWidget {
 class _JodoRootFlowState extends State<JodoRootFlow> {
   AppScreen _currentScreen = AppScreen.welcome;
   UserRole? _role;
+  GoogleAuthResult? _pendingGoogleAuth;
 
   List<ActivityItem> _partnerActivities = [];
 
@@ -245,22 +248,31 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
     });
   }
 
-  void _selectRole(UserRole role) {
+  void _openMobileLogin() {
     setState(() {
-      _role = role;
+      _role = null;
+      _pendingGoogleAuth = null;
       _currentScreen = AppScreen.mobile;
     });
   }
 
-  void _onLoginSuccess(AccountType accountType) {
-    if (_role == null) return;
+  void _onNeedsRoleSelection(GoogleAuthResult googleUser) {
     setState(() {
+      _pendingGoogleAuth = googleUser;
+      _currentScreen = AppScreen.roleSelection;
+    });
+  }
+
+  void _onAuthComplete(UserRole role, AccountType accountType) {
+    setState(() {
+      _role = role;
+      _pendingGoogleAuth = null;
       if (accountType == AccountType.returning) {
-        _currentScreen = _role == UserRole.admin
-            ? AppScreen.adminDashboard
-            : AppScreen.studentDashboard;
+        _currentScreen = role == UserRole.admin
+            ? AppScreen.partnerHome
+            : AppScreen.studentHome;
       } else {
-        _currentScreen = _role == UserRole.admin
+        _currentScreen = role == UserRole.admin
             ? AppScreen.ownerSetup
             : AppScreen.studentSetup;
       }
@@ -281,6 +293,7 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
     setState(() {
       _currentScreen = AppScreen.welcome;
       _role = null;
+      _pendingGoogleAuth = null;
     });
   }
 
@@ -290,21 +303,32 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
       case AppScreen.welcome:
         return DoubleBackExitScope(
           child: WelcomeScreen(
-            onSelectRole: _selectRole,
-            onLoginSuccess: (role, accountType) {
-              setState(() {
-                _role = role;
-                if (accountType == AccountType.returning) {
-                  _currentScreen = role == UserRole.admin
-                      ? AppScreen.partnerHome
-                      : AppScreen.studentHome;
-                } else {
-                  _currentScreen = role == UserRole.admin
-                      ? AppScreen.ownerSetup
-                      : AppScreen.studentSetup;
-                }
-              });
-            },
+            onMobileLogin: _openMobileLogin,
+            onLoginSuccess: _onAuthComplete,
+            onNeedsRoleSelection: _onNeedsRoleSelection,
+          ),
+        );
+
+      case AppScreen.roleSelection:
+        final pending = _pendingGoogleAuth;
+        if (pending == null) {
+          return DoubleBackExitScope(
+            child: WelcomeScreen(
+              onMobileLogin: _openMobileLogin,
+              onLoginSuccess: _onAuthComplete,
+              onNeedsRoleSelection: _onNeedsRoleSelection,
+            ),
+          );
+        }
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _restart();
+          },
+          child: RoleSelectionScreen(
+            googleUser: pending,
+            onBack: _restart,
+            onRoleConfirmed: _onAuthComplete,
           ),
         );
 
@@ -315,9 +339,9 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
             if (!didPop) _restart();
           },
           child: MobileScreen(
-            role: _role ?? UserRole.student,
+            role: _role,
             onBack: _restart,
-            onLoginSuccess: _onLoginSuccess,
+            onLoginSuccess: _onAuthComplete,
           ),
         );
 

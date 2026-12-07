@@ -10,13 +10,13 @@ import '../widgets/custom_button.dart';
 import 'enquiry_screen.dart';
 
 class MobileScreen extends StatefulWidget {
-  final UserRole role;
+  final UserRole? role;
   final VoidCallback onBack;
-  final ValueChanged<AccountType> onLoginSuccess;
+  final void Function(UserRole role, AccountType accountType) onLoginSuccess;
 
   const MobileScreen({
     super.key,
-    required this.role,
+    this.role,
     required this.onBack,
     required this.onLoginSuccess,
   });
@@ -122,9 +122,12 @@ class _MobileScreenState extends State<MobileScreen> {
       if (res.success && res.data != null) {
         _lockTimer?.cancel();
         _lockRemainingSeconds = 0;
+        final userMap = res.data!['user'] as Map<String, dynamic>?;
+        final roleStr = userMap?['role']?.toString().toUpperCase();
+        final resolvedRole = roleStr == 'ADMIN' ? UserRole.admin : (widget.role ?? UserRole.student);
         final acctTypeStr = res.data!['accountType']?.toString().toLowerCase();
         final accountType = acctTypeStr == 'returning' ? AccountType.returning : AccountType.firstTime;
-        widget.onLoginSuccess(accountType);
+        widget.onLoginSuccess(resolvedRole, accountType);
       } else {
         if (res.retryAfterSeconds != null && res.retryAfterSeconds! > 0) {
           _startLockCountdown(res.retryAfterSeconds!);
@@ -247,33 +250,38 @@ class _MobileScreenState extends State<MobileScreen> {
                     const BrandLogo(height: 38),
                     const SizedBox(height: 20),
                     Container(
-                      width: 56,
-                      height: 56,
+                      width: 52,
+                      height: 52,
                       decoration: BoxDecoration(
-                        color: AppColors.indigo50,
-                        borderRadius: BorderRadius.circular(18),
+                        color: AppColors.slate50,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.slate200),
                       ),
                       alignment: Alignment.center,
                       child: Icon(
-                        isAdmin ? Icons.apartment : Icons.school,
-                        size: 28,
-                        color: AppColors.primary,
+                        widget.role == null
+                            ? Icons.lock_outline_rounded
+                            : (isAdmin ? Icons.apartment : Icons.school_outlined),
+                        size: 24,
+                        color: AppColors.indigo950,
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 22),
                     const Text(
-                      'Welcome back!\nSign in',
+                      'Welcome back',
                       style: TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w900,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
                         color: AppColors.slate900,
                         height: 1.15,
                         letterSpacing: -0.8,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     Text(
-                      'Enter your registered mobile number and password for your ${isAdmin ? "library owner" : "student"} account.',
+                      widget.role == null
+                          ? 'Sign in with your registered mobile number and password.'
+                          : 'Enter your registered mobile number and password for your ${isAdmin ? "library owner" : "student"} account.',
                       style: const TextStyle(
                         fontSize: 14,
                         color: AppColors.slate500,
@@ -641,8 +649,9 @@ class _MobileScreenState extends State<MobileScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         InkWell(
                           onTap: () => _showTermsModal(context),

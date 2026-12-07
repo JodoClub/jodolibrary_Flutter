@@ -1,0 +1,88 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:jodo_library/models/app_models.dart';
+import 'package:jodo_library/screens/mobile_screen.dart';
+import 'package:jodo_library/screens/role_selection_screen.dart';
+import 'package:jodo_library/screens/welcome_screen.dart';
+import 'package:jodo_library/services/google_auth_service.dart';
+
+void main() {
+  testWidgets('WelcomeScreen animates logo and shows single Google & Mobile login CTAs', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    bool mobileTapped = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: WelcomeScreen(
+          onMobileLogin: () => mobileTapped = true,
+          onLoginSuccess: (_, _) {},
+          onNeedsRoleSelection: (_) {},
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Login with Mobile & Password'), findsOneWidget);
+    expect(find.text('Continue with Google (Student)'), findsNothing);
+    expect(find.text('Continue with Google (Library Owner)'), findsNothing);
+
+    await tester.tap(find.text('Login with Mobile & Password'));
+    await tester.pump();
+    expect(mobileTapped, isTrue);
+  });
+
+  testWidgets('RoleSelectionScreen lets new Gmail user pick Student or Library Owner', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    const googleUser = GoogleAuthResult(
+      idToken: 'fake-token',
+      email: 'aarav.sharma@gmail.com',
+      displayName: 'Aarav Sharma',
+      photoUrl: '',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RoleSelectionScreen(
+          googleUser: googleUser,
+          onBack: () {},
+          onRoleConfirmed: (_, _) {},
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('aarav.sharma@gmail.com'), findsOneWidget);
+    expect(find.text('As Student'), findsOneWidget);
+    expect(find.text('As Library Owner'), findsOneWidget);
+    expect(find.text('Continue as Student'), findsOneWidget);
+
+    await tester.tap(find.text('As Library Owner'));
+    await tester.pumpAndSettle();
+    expect(find.text('Continue as Library Owner'), findsOneWidget);
+  });
+
+  testWidgets('MobileScreen renders unified password login without preselected role', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MobileScreen(
+          onBack: () {},
+          onLoginSuccess: (UserRole _, AccountType _) {},
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in with your registered mobile number and password.'), findsOneWidget);
+    expect(find.text('Login'), findsOneWidget);
+  });
+}

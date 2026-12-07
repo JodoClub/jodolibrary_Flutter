@@ -11,9 +11,9 @@ import 'package:jodo_library/widgets/payment_verification_widgets.dart';
 void main() {
   testWidgets('App smoke test loads welcome screen', (WidgetTester tester) async {
     await tester.pumpWidget(const JodoApp());
-    expect(find.text('Continue with Google (Student)'), findsOneWidget);
-    expect(find.text('Continue with Google (Library Owner)'), findsOneWidget);
-    expect(find.textContaining('Login with Mobile & Password'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Login with Mobile & Password'), findsOneWidget);
   });
 
   test('PasswordHelper enforces strong password policy', () {
@@ -30,9 +30,8 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: MobileScreen(
-          role: UserRole.student,
           onBack: () {},
-          onLoginSuccess: (_) {},
+          onLoginSuccess: (_, _) {},
         ),
       ),
     );

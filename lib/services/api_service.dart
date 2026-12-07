@@ -149,11 +149,12 @@ class ApiService {
   // AUTHENTICATION
   // --------------------------------------------------------------------------
 
-  /// Login using registered mobile number and strong password
+  /// Login using registered mobile number and strong password.
+  /// When [role] is null, backend resolves whether the account is Student or Library Owner.
   static Future<ApiResponse<Map<String, dynamic>>> loginWithPassword({
     required String mobile,
     required String password,
-    required UserRole role,
+    UserRole? role,
   }) async {
     try {
       final cleanMobile = mobile.replaceAll(RegExp(r'\D'), '');
@@ -162,7 +163,7 @@ class ApiService {
         'mobile': cleanMobile,
         'countryCode': '+91',
         'password': password,
-        'role': role == UserRole.admin ? 'ADMIN' : 'STUDENT',
+        if (role != null) 'role': role == UserRole.admin ? 'ADMIN' : 'STUDENT',
       });
 
       final response = await _client
@@ -173,10 +174,12 @@ class ApiService {
       if (response.statusCode == 200 && json['success'] == true) {
         final token = json['token'] as String;
         final user = json['user'] as Map<String, dynamic>?;
+        final roleStr = user?['role']?.toString().toUpperCase();
+        final resolvedRole = roleStr == 'ADMIN' ? UserRole.admin : (role ?? UserRole.student);
         _sessionExpiredHandled = false;
         await AuthStorage.saveSession(
           token: token,
-          role: role,
+          role: resolvedRole,
           phone: cleanMobile,
           userId: user?['id'] as String?,
           userName: user?['name'] as String?,
@@ -245,16 +248,17 @@ class ApiService {
     }
   }
 
-  /// Authenticate using Firebase Google ID Token
+  /// Authenticate using Firebase Google ID Token.
+  /// When [role] is omitted, returns `accountType == 'needs_role'` if no completed profile exists yet.
   static Future<ApiResponse<Map<String, dynamic>>> googleLogin({
     required String idToken,
-    required UserRole role,
+    UserRole? role,
   }) async {
     try {
       final uri = Uri.parse('${ApiConfig.baseUrl}/auth/google');
       final body = jsonEncode({
         'idToken': idToken,
-        'role': role == UserRole.admin ? 'ADMIN' : 'STUDENT',
+        if (role != null) 'role': role == UserRole.admin ? 'ADMIN' : 'STUDENT',
       });
 
       final response = await _client
@@ -263,13 +267,20 @@ class ApiService {
 
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       if (response.statusCode == 200 && json['success'] == true) {
-        final token = json['token'] as String;
+        final accountType = json['accountType']?.toString();
+        final token = json['token']?.toString();
+        if (accountType == 'needs_role' || token == null || token.isEmpty) {
+          return ApiResponse(success: true, data: json);
+        }
+
         final user = json['user'] as Map<String, dynamic>?;
+        final roleStr = user?['role']?.toString().toUpperCase();
+        final resolvedRole = roleStr == 'ADMIN' ? UserRole.admin : (role ?? UserRole.student);
         final phone = user?['phone']?.toString().replaceAll(RegExp(r'\D'), '') ?? '';
         _sessionExpiredHandled = false;
         await AuthStorage.saveSession(
           token: token,
-          role: role,
+          role: resolvedRole,
           phone: phone,
           userId: user?['id'] as String?,
           userName: user?['name'] as String?,
@@ -295,6 +306,29 @@ class ApiService {
         success: false,
         message: _formatNetworkError(e, 'Backend connection error'),
       );
+    }
+  }
+
+  /// Checks whether a 10-digit mobile number is already registered with any Student or Library Owner account.
+  static Future<ApiResponse<Map<String, dynamic>>> checkMobileAvailability(String mobile) async {
+    try {
+      final cleanMobile = mobile.replaceAll(RegExp(r'\D'), '');
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/auth/check-mobile?mobile=$cleanMobile');
+      final response = await _client
+          .get(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        return ApiResponse(success: true, data: json);
+      }
+      return ApiResponse(
+        success: false,
+        code: json['code'] as String?,
+        message: json['message'] as String? ?? 'Could not verify mobile number',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
     }
   }
 

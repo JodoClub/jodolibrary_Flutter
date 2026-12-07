@@ -4,6 +4,7 @@ enum AccountType { firstTime, returning }
 
 enum AppScreen {
   welcome,
+  roleSelection,
   mobile,
   ownerSetup,
   studentSetup,

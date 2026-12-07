@@ -29,6 +29,9 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
   final TextEditingController _confirmPasswordController = TextEditingController();
   bool _hasExistingPhone = false;
   bool _hasExistingPassword = false;
+  bool _checkingMobile = false;
+  bool _mobileVerifiedAvailable = false;
+  String? _verifiedMobileValue;
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
 
@@ -88,6 +91,28 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
     super.dispose();
   }
 
+  Future<void> _verifyMobileAvailability(String phone) async {
+    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) return;
+    setState(() {
+      _checkingMobile = true;
+      _mobileVerifiedAvailable = false;
+      _mobileError = null;
+    });
+    final res = await ApiService.checkMobileAvailability(phone);
+    if (!mounted || _mobileController.text.trim() != phone) return;
+    if (res.success && res.data != null) {
+      final avail = res.data!['available'] == true;
+      setState(() {
+        _checkingMobile = false;
+        _verifiedMobileValue = phone;
+        _mobileVerifiedAvailable = avail;
+        _mobileError = avail ? null : (res.data!['message']?.toString() ?? 'This mobile number is already registered.');
+      });
+    } else {
+      setState(() => _checkingMobile = false);
+    }
+  }
+
   bool _validateForm() {
     bool isValid = true;
     final name = _fullNameController.text.trim();
@@ -119,6 +144,8 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
           isValid = false;
         } else if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
           _mobileError = 'Number must start with 6, 7, 8, or 9';
+          isValid = false;
+        } else if (_verifiedMobileValue == phone && !_mobileVerifiedAvailable && _mobileError != null) {
           isValid = false;
         } else {
           _mobileError = null;
@@ -213,6 +240,13 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
         );
         widget.onComplete();
       } else {
+        if (res.code == 'PHONE_ALREADY_REGISTERED' ||
+            (res.message ?? '').toLowerCase().contains('already registered')) {
+          setState(() {
+            _mobileVerifiedAvailable = false;
+            _mobileError = res.message ?? 'This mobile number is already registered.';
+          });
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(res.message ?? 'Setup failed. Please try again.'),
@@ -296,10 +330,44 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
                             LengthLimitingTextInputFormatter(10),
                           ],
                           errorText: _mobileError,
+                          suffixIcon: _checkingMobile
+                              ? const Padding(
+                                  padding: EdgeInsets.all(12),
+                                  child: SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                                  ),
+                                )
+                              : (_mobileVerifiedAvailable && _mobileError == null
+                                  ? const Icon(Icons.verified_rounded, color: AppColors.emerald600, size: 20)
+                                  : null),
                           onChanged: (val) {
-                            if (_mobileError != null) setState(() => _mobileError = null);
+                            final clean = val.trim();
+                            setState(() {
+                              _mobileError = null;
+                              if (clean != _verifiedMobileValue) {
+                                _mobileVerifiedAvailable = false;
+                              }
+                            });
+                            if (clean.length == 10 && RegExp(r'^[6-9]\d{9}$').hasMatch(clean)) {
+                              _verifyMobileAvailability(clean);
+                            }
                           },
                         ),
+                        if (_mobileVerifiedAvailable && _mobileError == null) ...[
+                          const SizedBox(height: 5),
+                          const Row(
+                            children: [
+                              Icon(Icons.check_circle_outline_rounded, size: 13, color: AppColors.emerald700),
+                              SizedBox(width: 4),
+                              Text(
+                                'Mobile number verified & available',
+                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.emerald700),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 18),
                       ],
 
