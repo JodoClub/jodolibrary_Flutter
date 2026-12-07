@@ -86,7 +86,7 @@ class _OwnerDirectPaymentsScreenState extends State<OwnerDirectPaymentsScreen> {
 
   Future<void> _pickAndUploadQr(ImageSource source) async {
     try {
-      final picked = await _picker.pickImage(source: source, imageQuality: 88, maxWidth: 1200);
+      final picked = await _picker.pickImage(source: source, imageQuality: 85, maxWidth: 960);
       if (picked == null) return;
       setState(() {
         _uploadingQr = true;

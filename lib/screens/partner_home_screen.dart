@@ -3700,7 +3700,8 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                 final picked = await picker.pickImage(
                   source: source,
                   imageQuality: 80,
-                  maxWidth: 1024,
+                  maxWidth: 640,
+                  maxHeight: 640,
                 );
                 if (picked == null) return;
 

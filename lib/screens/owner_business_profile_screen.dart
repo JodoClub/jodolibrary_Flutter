@@ -147,9 +147,9 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
     try {
       final XFile? file = await _picker.pickImage(
         source: source,
-        maxWidth: 1600,
-        maxHeight: 1200,
-        imageQuality: 85,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 80,
       );
 
       if (file == null) return;
