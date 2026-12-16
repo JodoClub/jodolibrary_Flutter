@@ -17,6 +17,10 @@
 # Flutter Secure Storage
 -keep class com.it_nomads.fluttersecurestorage.** { *; }
 
+# Razorpay Android Checkout SDK
+-keep class com.razorpay.** { *; }
+-dontwarn com.razorpay.**
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+
 # Core library desugaring
--keepattributes *Annotation*
 -dontwarn java.lang.invoke.**

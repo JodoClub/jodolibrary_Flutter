@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
@@ -764,7 +765,13 @@ class _MobileScreenState extends State<MobileScreen> {
                       'Subscription fees must be settled prior to or on the due date. Expired memberships release the reserved seat for other waitlisted students.'),
                   _buildLegalPoint('5. Property & Safety',
                       'Members are responsible for their personal belongings (laptops, books, chargers). Library administration is not liable for unattended items.'),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
+                  TextButton.icon(
+                    onPressed: () => _openLegalUrl('https://www.jodolibrary.in/terms'),
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('View Full Terms Online'),
+                  ),
+                  const SizedBox(height: 8),
                   CustomButton(
                     label: 'I Understand & Agree',
                     onPressed: () => Navigator.of(ctx).pop(),
@@ -840,16 +847,20 @@ class _MobileScreenState extends State<MobileScreen> {
                   ),
                   const SizedBox(height: 14),
                   _buildLegalPoint('1. Information We Collect',
-                      'We collect your mobile number for account authentication, full name, target examination, emergency contact, and automated timestamp logs for library attendance.'),
-                  _buildLegalPoint('2. How We Use Your Data',
-                      'Your data is solely used to allocate your study desk, generate digital attendance QR passes, and send important renewal or library schedule notifications.'),
-                  _buildLegalPoint('3. Data Protection & Security',
-                      'All communication between your app and the Jodo Library backend is encrypted using industry-standard protocols. We never sell, lease, or monetize your contact details.'),
-                  _buildLegalPoint('4. Strict Access Control',
-                      'Library owners can only view details of students actively enrolled in their hub. Student personal data is protected from unauthorized multi-tenant access.'),
-                  _buildLegalPoint('5. Your Rights',
-                      'You can review, edit, and update your personal profile information anytime directly from the Profile tab in the application.'),
-                  const SizedBox(height: 20),
+                      'We collect your name, email and profile photo (via Google Sign-In), mobile number, target exam, emergency contact, uploaded library/QR images, and attendance timestamps.'),
+                  _buildLegalPoint('2. Device Permissions (Camera, Location & Notifications)',
+                      'Camera permission is used to scan library QR standees and upload photos. Approximate/precise GPS location is verified strictly at QR punch-in/out against the library geofence (150m). Push notifications alert you about fee receipts, renewals, and announcements.'),
+                  _buildLegalPoint('3. Data Protection & Multi-Tenant Security',
+                      'All API traffic uses HTTPS encryption, tokens are stored in encrypted device storage, EXIF/GPS metadata is stripped from uploaded images, and we never sell or rent your personal data.'),
+                  _buildLegalPoint('4. Account & Data Deletion Rights',
+                      'You can permanently delete your account and associated personal data & uploaded images anytime from Profile Settings -> Delete Account (or via jodolibrary.in).'),
+                  const SizedBox(height: 16),
+                  TextButton.icon(
+                    onPressed: () => _openLegalUrl('https://www.jodolibrary.in/privacy-policy'),
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('Read Full Privacy Policy Online'),
+                  ),
+                  const SizedBox(height: 8),
                   CustomButton(
                     label: 'Close',
                     onPressed: () => Navigator.of(ctx).pop(),
@@ -862,6 +873,12 @@ class _MobileScreenState extends State<MobileScreen> {
         );
       },
     );
+  }
+
+  Future<void> _openLegalUrl(String rawUrl) async {
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null) return;
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   Widget _buildLegalPoint(String title, String description) {

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jodo_library/main.dart';
-import 'package:jodo_library/models/app_models.dart';
 import 'package:jodo_library/screens/mobile_screen.dart';
 import 'package:jodo_library/utils/indian_states.dart';
 import 'package:jodo_library/utils/password_helper.dart';

@@ -53,7 +53,7 @@ class JodoApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'jodolibrary',
+      title: 'JodoLibrary',
       debugShowCheckedModeBanner: false,
       navigatorKey: NetworkService.navigatorKey,
       scaffoldMessengerKey: NetworkService.scaffoldMessengerKey,
