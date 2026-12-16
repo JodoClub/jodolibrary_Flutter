@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "514791389195-9t8vncsrjoem061jkmib2jijthblphn1.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.jodolibrary.app",
+            "certificate_hash": "374e3c3d7106efb6aea3c473a8c795994ddbd055"
+          }
+        },
+        {
           "client_id": "514791389195-bn8b37soo5lld5euj95043d3mi8nj6tt.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
@@ -27,6 +35,22 @@
           "android_info": {
             "package_name": "com.jodolibrary.app",
             "certificate_hash": "d3a1a444a9033b96a91f44dbc41da7aafeeea12e"
+          }
+        },
+        {
+          "client_id": "514791389195-gg8cmmsv0sni1n4kkenf64ejdbhsknrb.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.jodolibrary.app",
+            "certificate_hash": "683ebb65efbb4ee17af13c01aad39164eb8ae32b"
+          }
+        },
+        {
+          "client_id": "514791389195-tmqs5858gprmc4bns7oail38jbtdos2p.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.jodolibrary.app",
+            "certificate_hash": "0bbdd6b5eb32424a233c8cd07a3c6cf38f8db0fa"
           }
         },
         {
