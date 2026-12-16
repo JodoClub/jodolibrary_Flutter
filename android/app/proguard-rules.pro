@@ -20,7 +20,8 @@
 # Razorpay Android Checkout SDK
 -keep class com.razorpay.** { *; }
 -dontwarn com.razorpay.**
--keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
 # Core library desugaring
 -dontwarn java.lang.invoke.**

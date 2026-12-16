@@ -15,6 +15,7 @@ import 'services/auth_storage.dart';
 import 'services/google_auth_service.dart';
 import 'services/network_service.dart';
 import 'services/notification_service.dart';
+import 'services/telemetry_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/double_back_exit_scope.dart';
 
@@ -28,6 +29,7 @@ Future<void> main() async {
 
   try {
     await Firebase.initializeApp();
+    await TelemetryService.instance.initialize();
   } catch (e, st) {
     debugPrint('[Firebase] Startup initialization error: $e\n$st');
   }
@@ -52,11 +54,15 @@ class JodoApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final analyticsObserver = TelemetryService.instance.buildNavigatorObserver();
     return MaterialApp(
       title: 'JodoLibrary',
       debugShowCheckedModeBanner: false,
       navigatorKey: NetworkService.navigatorKey,
       scaffoldMessengerKey: NetworkService.scaffoldMessengerKey,
+      navigatorObservers: [
+        ?analyticsObserver,
+      ],
       theme: AppTheme.lightTheme,
       builder: (context, child) {
         final mediaQuery = MediaQuery.of(context);
@@ -132,6 +138,7 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
     final wasLoggedIn = _currentScreen != AppScreen.welcome &&
         _currentScreen != AppScreen.mobile;
     NetworkService.navigatorKey.currentState?.popUntil((r) => r.isFirst);
+    TelemetryService.instance.clearUserContext();
     setState(() {
       _role = null;
       _currentScreen = AppScreen.welcome;
@@ -191,6 +198,10 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
       // Valid session verified with live backend!
       NotificationService.instance.syncTokenWithBackend();
       final user = meRes.data!['user'] as Map<String, dynamic>?;
+      TelemetryService.instance.setUserContext(
+        userId: user?['id']?.toString(),
+        role: role,
+      );
       final profile = meRes.data!['profile'] as Map<String, dynamic>?;
       bool hasProfile = role == UserRole.admin
           ? (profile?['name'] != null && profile!['name'].toString().trim().isNotEmpty)
@@ -264,6 +275,11 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
   }
 
   void _onAuthComplete(UserRole role, AccountType accountType) {
+    TelemetryService.instance.setUserContext(role: role);
+    TelemetryService.instance.logEvent(
+      'login_success',
+      parameters: {'role': role.name, 'account_type': accountType.name},
+    );
     setState(() {
       _role = role;
       _pendingGoogleAuth = null;
@@ -289,6 +305,7 @@ class _JodoRootFlowState extends State<JodoRootFlow> {
       await NotificationService.instance.unsubscribeFromLibrary(libId);
     }
     await ApiService.logout();
+    await TelemetryService.instance.clearUserContext();
     if (!mounted) return;
     setState(() {
       _currentScreen = AppScreen.welcome;

@@ -52,6 +52,8 @@ dependencies:
   razorpay_flutter: ^1.4.7
   pdf: ^3.13.1
   printing: ^5.15.1
+  firebase_crashlytics: ^4.3.10
+  firebase_analytics: ^11.6.0
 
 dev_dependencies:
   flutter_test:
