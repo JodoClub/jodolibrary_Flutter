@@ -51,26 +51,24 @@ class NetworkService {
     }
   }
 
-  /// Ping DNS to verify real internet connectivity
+  /// Ping DNS hosts sequentially to verify real internet connectivity.
   Future<bool> _pingInternet() async {
-    try {
-      final res = await InternetAddress.lookup('dns.google')
-          .timeout(const Duration(seconds: 3));
-      return res.isNotEmpty && res[0].rawAddress.isNotEmpty;
-    } on SocketException catch (_) {
-      return false;
-    } on TimeoutException catch (_) {
-      return false;
-    } catch (_) {
-      // Fallback: try one.one.one.one
+    const hosts = <(String, Duration)>[
+      ('dns.google', Duration(seconds: 3)),
+      ('one.one.one.one', Duration(seconds: 2)),
+    ];
+
+    for (final (host, timeout) in hosts) {
       try {
-        final res = await InternetAddress.lookup('one.one.one.one')
-            .timeout(const Duration(seconds: 2));
-        return res.isNotEmpty && res[0].rawAddress.isNotEmpty;
+        final res = await InternetAddress.lookup(host).timeout(timeout);
+        if (res.isNotEmpty && res[0].rawAddress.isNotEmpty) {
+          return true;
+        }
       } catch (_) {
-        return false;
+        // Fall through to the next fallback DNS host.
       }
     }
+    return false;
   }
 
   /// Force a manual check of connection status (e.g. from Retry button)
