@@ -42,6 +42,7 @@ class StudentHomeScreen extends StatefulWidget {
 
 class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindingObserver {
   StudentTab _activeTab = StudentTab.home;
+  final ScrollController _scrollController = ScrollController();
   String _searchQuery = '';
   final TextEditingController _exploreSearchController = TextEditingController();
 
@@ -99,9 +100,20 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   @override
   void dispose() {
     NotificationService.instance.inboxRefreshTick.removeListener(_onInboxRefreshTick);
+    _scrollController.dispose();
     _exploreSearchController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// Switches the active bottom tab and resets scroll offset so new tabs start at the top.
+  void _switchTab(StudentTab tab) {
+    if (_activeTab != tab) {
+      setState(() => _activeTab = tab);
+    }
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
   }
 
   void _onInboxRefreshTick() {
@@ -1177,9 +1189,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   Widget build(BuildContext context) {
     return DoubleBackExitScope(
       canPopFallback: _activeTab != StudentTab.home,
-      onBackFallback: () {
-        setState(() => _activeTab = StudentTab.home);
-      },
+      onBackFallback: () => _switchTab(StudentTab.home),
       child: Scaffold(
         backgroundColor: AppColors.slate50,
       body: Stack(
@@ -1196,6 +1206,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                 }
               },
               child: SingleChildScrollView(
+                controller: _scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.only(bottom: 24),
                 child: SizedBox(
@@ -1383,7 +1394,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
               // Library Status Chip (Interactive Google Business Profile)
               InkWell(
                 borderRadius: BorderRadius.circular(18),
-                onTap: _hasActiveMembership ? _openActiveLibraryDetails : () => setState(() => _activeTab = StudentTab.explore),
+                onTap: _hasActiveMembership ? _openActiveLibraryDetails : () => _switchTab(StudentTab.explore),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
@@ -1809,7 +1820,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
             ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
-              onPressed: () => setState(() => _activeTab = StudentTab.explore),
+              onPressed: () => _switchTab(StudentTab.explore),
               icon: const Icon(Icons.explore_outlined, size: 16, color: Colors.white),
               label: const FittedBox(
                 fit: BoxFit.scaleDown,
@@ -1837,9 +1848,14 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
 
     final planTitle = _activeMembershipData?['planName']?.toString() ?? 'Active Membership';
     final shiftTitle = _activeMembershipData?['shiftTiming']?.toString() ?? 'Assigned Shift';
-    final seatLabel = _activeMembershipData?['seatNumber']?.toString() ??
-        _activeMembershipData?['seatLabel']?.toString() ??
-        'Desk';
+    final rawSeat = (_activeMembershipData?['seatNumber'] ??
+            _activeMembershipData?['seatLabel'] ??
+            'Desk')
+        .toString()
+        .trim();
+    final seatLabel = rawSeat.isEmpty
+        ? 'Seat #Desk'
+        : (RegExp(r'^(seat\b|#)', caseSensitive: false).hasMatch(rawSeat) ? rawSeat : 'Seat #$rawSeat');
     final lockerLabel = _activeMembershipData?['lockerNumber']?.toString() ?? '';
     final validDate = _activeMembershipData?['validTill']?.toString() ??
         (_planValidityDate.isNotEmpty ? _planValidityDate : '--');
@@ -2079,7 +2095,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                 FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    'Seat #$seatLabel',
+                                    seatLabel,
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontSize: 12,
@@ -4503,7 +4519,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                       CustomButton(
                         label: 'Explore Libraries Near Me',
                         leading: const Icon(Icons.explore_outlined, size: 16),
-                        onPressed: () => setState(() => _activeTab = StudentTab.explore),
+                        onPressed: () => _switchTab(StudentTab.explore),
                       ),
                     ],
                   ),
@@ -5068,7 +5084,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
     return InkWell(
       onTap: () {
         AppHaptics.selection();
-        setState(() => _activeTab = tab);
+        _switchTab(tab);
         _loadStudentRequestsAndBookings();
         _loadStudentProfileData();
         if (tab == StudentTab.explore) {

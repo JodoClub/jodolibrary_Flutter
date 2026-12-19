@@ -47,6 +47,7 @@ class PartnerHomeScreen extends StatefulWidget {
 
 class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
   PartnerTab _activeTab = PartnerTab.overview;
+  final ScrollController _scrollController = ScrollController();
   int _selectedSeat = 1;
   String _seatFilter = 'all'; // 'all', 'occupied', 'reserved', 'available'
   bool _seatsListView = true; // Default to the requested List View (Left: Seat #, Right: Alloted to)
@@ -59,9 +60,20 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
   @override
   void dispose() {
     NotificationService.instance.inboxRefreshTick.removeListener(_onInboxRefreshTick);
+    _scrollController.dispose();
     _memberSearchController.dispose();
     _collectionsRevision.dispose();
     super.dispose();
+  }
+
+  /// Switches the active bottom tab and resets scroll offset so new tabs start at the top.
+  void _switchTab(PartnerTab tab) {
+    if (_activeTab != tab) {
+      setState(() => _activeTab = tab);
+    }
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
   }
 
   void _onInboxRefreshTick() {
@@ -547,9 +559,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
   Widget build(BuildContext context) {
     return DoubleBackExitScope(
       canPopFallback: _activeTab != PartnerTab.overview,
-      onBackFallback: () {
-        setState(() => _activeTab = PartnerTab.overview);
-      },
+      onBackFallback: () => _switchTab(PartnerTab.overview),
       child: Scaffold(
         backgroundColor: AppColors.slate50,
       body: SafeArea(
@@ -558,6 +568,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
           onRefresh: _refreshAllData,
           color: AppColors.primary,
           child: SingleChildScrollView(
+            controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.only(bottom: 24),
             child: SizedBox(
@@ -4829,7 +4840,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     return InkWell(
       onTap: () {
         AppHaptics.selection();
-        setState(() => _activeTab = tab);
+        _switchTab(tab);
         if (tab == PartnerTab.overview) {
           _loadCollectionsData();
           _loadMembersData();
