@@ -20,6 +20,7 @@ class NetworkService {
   bool get isOnline => _isOnline;
 
   bool _isDialogShowing = false;
+  bool _isCheckingError = false;
 
   final StreamController<bool> _controller = StreamController<bool>.broadcast();
   Stream<bool> get onConnectivityChanged => _controller.stream;
@@ -119,9 +120,17 @@ class NetworkService {
     }
   }
 
-  /// Notifies the network service from API layer when a network failure occurs
-  void notifyNetworkError() {
-    _setOffline();
+  /// Notifies the network service from API layer when a network failure occurs.
+  /// Verifies real connectivity first so a single transient request failure
+  /// does not falsely lock an online user into the offline popup.
+  Future<void> notifyNetworkError() async {
+    if (_isCheckingError) return;
+    _isCheckingError = true;
+    try {
+      await checkConnection();
+    } finally {
+      _isCheckingError = false;
+    }
   }
 
   /// Displays the No Internet Connection popup dialog
