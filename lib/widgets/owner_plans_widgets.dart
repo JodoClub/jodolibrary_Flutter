@@ -589,7 +589,7 @@ Future<void> showOwnerPlanEditorModal(
 }) async {
   final isEditing = existing != null;
   final nameCtrl = TextEditingController(text: existing?.name ?? '');
-  final shiftCtrl = TextEditingController(text: existing?.shiftTiming ?? '06:00 - 14:00');
+  final shiftCtrl = TextEditingController(text: existing?.shiftTiming ?? '');
   final descCtrl = TextEditingController(text: existing?.description ?? '');
   final price1mCtrl = TextEditingController(
     text: existing != null && existing.price1m > 0 ? existing.price1m.toInt().toString() : '',

@@ -47,7 +47,7 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
   double? _detectedLatitude;
   double? _detectedLongitude;
   bool _isDetectingLocation = false;
-  DateTime _openingDate = DateTime.now();
+  DateTime? _openingDate;
   bool _isLoading = false;
 
   String? _ownerNameError;
@@ -709,6 +709,7 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
 
                     DropdownFieldWidget(
                       label: 'State *',
+                      hint: 'Select State',
                       value: (_selectedState != null && IndianStates.all.contains(_selectedState))
                           ? _selectedState
                           : null,
@@ -755,6 +756,7 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
                     DateFieldWidget(
                       label: 'Establishment / Opening Date',
                       selectedDate: _openingDate,
+                      placeholder: 'Select opening date (optional)',
                       onDateSelected: (date) {
                         setState(() => _openingDate = date);
                       },

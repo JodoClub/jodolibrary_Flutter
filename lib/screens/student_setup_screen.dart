@@ -35,14 +35,17 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
 
-  String _selectedExam = 'UPSC';
-  String _selectedGender = 'Male';
-  DateTime _dob = DateTime(2002, 5, 15);
+  String? _selectedExam;
+  String? _selectedGender;
+  DateTime? _dob;
   bool _isLoading = false;
 
   String? _nameError;
   String? _mobileError;
+  String? _examError;
+  String? _dobError;
   String? _emergencyError;
+  String? _genderError;
   String? _passwordError;
   String? _confirmPasswordError;
 
@@ -152,7 +155,22 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
         }
       }
 
-      // 3. Emergency Contact Validation
+      // 3. Target Exam, DOB & Gender Validation
+      if (_selectedExam == null || _selectedExam!.trim().isEmpty) {
+        _examError = 'Please select your target exam';
+        isValid = false;
+      } else {
+        _examError = null;
+      }
+
+      if (_dob == null) {
+        _dobError = 'Please select your date of birth';
+        isValid = false;
+      } else {
+        _dobError = null;
+      }
+
+      // 4. Emergency Contact Validation
       if (emergency.isEmpty) {
         _emergencyError = 'Emergency contact is required';
         isValid = false;
@@ -164,6 +182,13 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
         isValid = false;
       } else {
         _emergencyError = null;
+      }
+
+      if (_selectedGender == null || _selectedGender!.trim().isEmpty) {
+        _genderError = 'Please select your gender';
+        isValid = false;
+      } else {
+        _genderError = null;
       }
 
       // 4. Mandatory Strong Password Validation
@@ -210,9 +235,9 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
     try {
       final res = await ApiService.studentSetup(
         fullName: name,
-        examCategory: _selectedExam,
+        examCategory: _selectedExam!,
         emergencyContact: emergency,
-        gender: _selectedGender,
+        gender: _selectedGender!,
         mobile: _hasExistingPhone ? null : _mobileController.text.trim(),
         password: _hasExistingPassword ? null : _passwordController.text,
       );
@@ -226,9 +251,9 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
         }
         await AuthStorage.saveStudentProfile(
           fullName: name,
-          examCategory: _selectedExam,
+          examCategory: _selectedExam!,
           emergencyContact: emergency,
-          gender: _selectedGender,
+          gender: _selectedGender!,
           studentCode: res.data?['studentCode']?.toString(),
         );
         if (!mounted) return;
@@ -373,10 +398,17 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
 
                       DropdownFieldWidget(
                         label: 'Target Exam / Preparation *',
+                        hint: 'Select target exam',
                         value: _selectedExam,
                         items: _exams,
+                        errorText: _examError,
                         onChanged: (val) {
-                          if (val != null) setState(() => _selectedExam = val);
+                          if (val != null) {
+                            setState(() {
+                              _selectedExam = val;
+                              _examError = null;
+                            });
+                          }
                         },
                       ),
                       const SizedBox(height: 18),
@@ -384,10 +416,15 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
                       DateFieldWidget(
                         label: 'Date of Birth *',
                         selectedDate: _dob,
+                        placeholder: 'Select date of birth',
+                        errorText: _dobError,
                         firstDate: DateTime(1980),
                         lastDate: DateTime.now(),
                         onDateSelected: (date) {
-                          setState(() => _dob = date);
+                          setState(() {
+                            _dob = date;
+                            _dobError = null;
+                          });
                         },
                       ),
                       const SizedBox(height: 18),
@@ -415,7 +452,11 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
                         label: 'Gender *',
                         items: const ['Male', 'Female', 'Other'],
                         value: _selectedGender,
-                        onChanged: (val) => setState(() => _selectedGender = val),
+                        errorText: _genderError,
+                        onChanged: (val) => setState(() {
+                          _selectedGender = val;
+                          _genderError = null;
+                        }),
                       ),
 
                       if (!_hasExistingPassword) ...[

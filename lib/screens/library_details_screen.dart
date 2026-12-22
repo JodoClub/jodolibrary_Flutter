@@ -1120,7 +1120,9 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            '₹${_library.monthlyPrice.toInt()}',
+                            _library.monthlyPrice > 0
+                                ? '₹${_library.monthlyPrice.toInt()}'
+                                : 'Ask Owner',
                             style: const TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.w900,
@@ -1128,19 +1130,20 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                             ),
                           ),
                         ),
-                        const Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              ' / month',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.slate500,
-                                fontWeight: FontWeight.w600,
+                        if (_library.monthlyPrice > 0)
+                          const Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                ' / month',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.slate500,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ),
-                        ),
                       ],
                     ),
                   ],

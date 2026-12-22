@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jodo_library/models/app_models.dart';
 import 'package:jodo_library/screens/mobile_screen.dart';
+import 'package:jodo_library/screens/owner_setup_screen.dart';
 import 'package:jodo_library/screens/role_selection_screen.dart';
+import 'package:jodo_library/screens/student_setup_screen.dart';
 import 'package:jodo_library/screens/welcome_screen.dart';
 import 'package:jodo_library/services/google_auth_service.dart';
 
@@ -87,5 +89,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sign in with your registered mobile number and password.'), findsOneWidget);
     expect(find.text('Login'), findsOneWidget);
+  });
+
+  testWidgets('StudentSetupScreen starts with empty exam, DOB, and gender selections', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StudentSetupScreen(
+          onBack: () {},
+          onComplete: () {},
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Select target exam'), findsOneWidget);
+    expect(find.text('Select date of birth'), findsOneWidget);
+    expect(find.text('UPSC'), findsNothing);
+    expect(find.text('15 May 2002'), findsNothing);
+  });
+
+  testWidgets('OwnerSetupScreen starts with empty opening date and no prefilled library details', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerSetupScreen(
+          onBack: () {},
+          onComplete: () {},
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Select opening date (optional)'), findsOneWidget);
+    expect(find.text('Select State'), findsOneWidget);
   });
 }

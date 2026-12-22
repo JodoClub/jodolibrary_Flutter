@@ -85,7 +85,9 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
     _pincodeCtrl = TextEditingController(text: p.pincode ?? '');
     _selectedState = IndianStates.normalize(p.state);
     _seatsCtrl = TextEditingController(text: p.totalSeats.toString());
-    _priceCtrl = TextEditingController(text: p.monthlyPrice.toInt().toString());
+    _priceCtrl = TextEditingController(
+      text: p.monthlyPrice > 0 ? p.monthlyPrice.toInt().toString() : '',
+    );
     _mapsCtrl = TextEditingController(text: p.googleMapsUrl ?? '');
     _timingCtrl = TextEditingController(text: p.timing);
     _daysCtrl = TextEditingController(text: p.operatingDays);
@@ -319,7 +321,9 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
           ? _pincodeCtrl.text.replaceAll(RegExp(r'\D'), '')
           : widget.initialProfile.pincode,
       totalSeats: int.tryParse(_seatsCtrl.text.trim()) ?? widget.initialProfile.totalSeats,
-      monthlyPrice: double.tryParse(_priceCtrl.text.trim()) ?? widget.initialProfile.monthlyPrice,
+      monthlyPrice: _priceCtrl.text.trim().isEmpty
+          ? 0.0
+          : (double.tryParse(_priceCtrl.text.trim()) ?? widget.initialProfile.monthlyPrice),
       rating: widget.initialProfile.rating,
       photos: _photos,
       googleMapsUrl: _mapsCtrl.text.trim().isNotEmpty ? _mapsCtrl.text.trim() : null,

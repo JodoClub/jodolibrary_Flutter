@@ -4171,7 +4171,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
       'studentName': s.student.isNotEmpty && s.student != 'Available' && s.student != '-' ? s.student : null,
       'plan': s.plan.isNotEmpty && s.plan != '-' ? s.plan : null,
       'validTill': s.validTill.isNotEmpty && s.validTill != '-' ? s.validTill : null,
-      'shiftTiming': s.shiftTiming ?? 'Full Day (08:00 AM - 08:00 PM)',
+      'shiftTiming': s.shiftTiming,
     }).toList();
 
     Navigator.push(
@@ -4203,8 +4203,10 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
         : 'Not set';
     final phone = (_businessProfile?.contactPhone?.trim().isNotEmpty ?? false)
         ? _businessProfile!.contactPhone!
-        : _ownerPhone;
-    final whatsapp = _businessProfile?.whatsappNumber ?? (_ownerPhone.isNotEmpty ? _ownerPhone : null);
+        : 'Not set';
+    final whatsapp = (_businessProfile?.whatsappNumber?.trim().isNotEmpty ?? false)
+        ? _businessProfile!.whatsappNumber!
+        : null;
     final price = _businessProfile?.monthlyPrice ?? 0.0;
     final branch = _businessProfile?.branchName;
 
@@ -4481,7 +4483,11 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                 _buildUnifiedInfoRow(Icons.phone_rounded, 'Calling Contact', phone),
                 if (whatsapp != null && whatsapp.isNotEmpty)
                   _buildUnifiedInfoRow(Icons.chat_rounded, 'WhatsApp Support', whatsapp),
-                _buildUnifiedInfoRow(Icons.currency_rupee_rounded, 'Standard Plan', '₹${price.toInt()} / student / month'),
+                _buildUnifiedInfoRow(
+                  Icons.currency_rupee_rounded,
+                  'Standard Plan',
+                  price > 0 ? '₹${price.toInt()} / student / month' : 'Not set',
+                ),
               ],
             ),
           ),
@@ -6080,8 +6086,8 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     bool showQuickSignup = false;
 
     String? selectedDesk;
-    String selectedExamCategory = 'UPSC / Civil Services';
-    String selectedGender = 'Male';
+    String? selectedExamCategory;
+    String? selectedGender;
 
     // Generate desk options from available seats
     final total = _totalSeats > 0 ? _totalSeats : 10;
@@ -6435,9 +6441,9 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                               label: 'EXAM PREPARATION CATEGORY',
                               value: selectedExamCategory,
                               items: examOptions,
-                              hint: 'Select exam category',
+                              hint: 'Select exam category (optional)',
                               onChanged: (val) {
-                                if (val != null) setModalState(() => selectedExamCategory = val);
+                                setModalState(() => selectedExamCategory = val);
                               },
                             ),
                             const SizedBox(height: 12),
@@ -6539,7 +6545,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                         children: [
                           AppAvatar(
                             isOwner: false,
-                            gender: studentData?['gender']?.toString() ?? selectedGender,
+                            gender: studentData?['gender']?.toString() ?? selectedGender ?? 'Other',
                             name: studentData?['fullName']?.toString() ?? 'Student',
                             size: 38,
                           ),

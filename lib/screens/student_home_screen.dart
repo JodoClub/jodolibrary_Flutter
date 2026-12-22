@@ -3575,7 +3575,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '₹${((rec['monthlyPrice'] as num?)?.toInt() ?? 0)}/mo',
+                        ((rec['monthlyPrice'] as num?)?.toInt() ?? 0) > 0
+                            ? '₹${(rec['monthlyPrice'] as num).toInt()}/mo'
+                            : 'Ask Owner',
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w900,
@@ -3643,7 +3645,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
         item['state'].toString().trim(),
       if (item['pincode'] != null && item['pincode'].toString().trim().isNotEmpty)
         item['pincode'].toString().trim(),
-      '₹${((item['monthlyPrice'] as num?)?.toInt() ?? 0)}/mo',
+      if (((item['monthlyPrice'] as num?)?.toInt() ?? 0) > 0)
+        '₹${(item['monthlyPrice'] as num).toInt()}/mo'
+      else
+        'Ask Owner',
       if ((item['rating'] as num?) != null && (item['rating'] as num) > 0)
         '★ ${(item['rating'] as num).toDouble().toStringAsFixed(1)}',
     ];
@@ -4560,21 +4565,23 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
       'State PSC',
       'Other / Self Study',
     ];
-    String selectedExam = _examCategory.isNotEmpty ? _examCategory : exams.first;
-    String selectedGender = 'Other';
+    String? selectedExam = _examCategory.trim().isNotEmpty ? _examCategory.trim() : null;
+    String? selectedGender;
     final currentGenderLower = _gender.trim().toLowerCase();
     if (currentGenderLower == 'male') {
       selectedGender = 'Male';
     } else if (currentGenderLower == 'female') {
       selectedGender = 'Female';
-    } else {
+    } else if (currentGenderLower == 'other') {
       selectedGender = 'Other';
     }
     bool isSaving = false;
     String? nameError;
+    String? examError;
     String? emergencyError;
+    String? genderError;
 
-    if (!exams.contains(selectedExam)) {
+    if (selectedExam != null && !exams.contains(selectedExam)) {
       exams.insert(0, selectedExam);
     }
 
@@ -4835,10 +4842,17 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                   const SizedBox(height: 12),
                   DropdownFieldWidget(
                     label: 'TARGET EXAMINATION',
+                    hint: 'Select target exam',
                     value: selectedExam,
                     items: exams,
+                    errorText: examError,
                     onChanged: (val) {
-                      if (val != null) setModalState(() => selectedExam = val);
+                      if (val != null) {
+                        setModalState(() {
+                          selectedExam = val;
+                          examError = null;
+                        });
+                      }
                     },
                   ),
                   const SizedBox(height: 12),
@@ -4858,10 +4872,17 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                   const SizedBox(height: 12),
                   DropdownFieldWidget(
                     label: 'GENDER',
+                    hint: 'Select gender',
                     value: selectedGender,
                     items: genders,
+                    errorText: genderError,
                     onChanged: (val) {
-                      if (val != null) setModalState(() => selectedGender = val);
+                      if (val != null) {
+                        setModalState(() {
+                          selectedGender = val;
+                          genderError = null;
+                        });
+                      }
                     },
                   ),
                   const SizedBox(height: 20),
@@ -4875,21 +4896,33 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
 
                             bool hasErr = false;
                             String? nErr;
+                            String? exErr;
                             String? eErr;
+                            String? gErr;
 
                             if (name.length < 3) {
                               nErr = 'Name must be at least 3 characters';
+                              hasErr = true;
+                            }
+                            if (selectedExam == null || selectedExam!.isEmpty) {
+                              exErr = 'Please select your target exam';
                               hasErr = true;
                             }
                             if (emergency.isNotEmpty && !RegExp(r'^[6-9]\d{9}$').hasMatch(emergency)) {
                               eErr = 'Enter a valid 10-digit emergency number';
                               hasErr = true;
                             }
+                            if (selectedGender == null || selectedGender!.isEmpty) {
+                              gErr = 'Please select your gender';
+                              hasErr = true;
+                            }
 
                             if (hasErr) {
                               setModalState(() {
                                 nameError = nErr;
+                                examError = exErr;
                                 emergencyError = eErr;
+                                genderError = gErr;
                               });
                               return;
                             }
@@ -4898,11 +4931,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
 
                             final res = await ApiService.updateStudentProfile(
                               fullName: name,
-                              examCategory: selectedExam,
+                              examCategory: selectedExam!,
                               emergencyContact: emergency.isNotEmpty
                                   ? emergency
                                   : (_emergencyContact.isNotEmpty ? _emergencyContact : null),
-                              gender: selectedGender,
+                              gender: selectedGender!,
                               avatarUrl: tempPhotoUrl,
                             );
 
@@ -4911,11 +4944,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                             if (res.success) {
                               setState(() {
                                 _studentName = name;
-                                _examCategory = selectedExam;
+                                _examCategory = selectedExam!;
                                 if (emergency.isNotEmpty) {
                                   _emergencyContact = emergency;
                                 }
-                                _gender = selectedGender;
+                                _gender = selectedGender!;
                                 if (tempPhotoUrl != null && tempPhotoUrl!.trim().isNotEmpty) {
                                   _studentPhotoUrl = _resolvePhotoUrl(tempPhotoUrl);
                                 }

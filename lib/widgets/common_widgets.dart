@@ -373,14 +373,19 @@ class DateFieldWidget extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  dateStr.isNotEmpty ? dateStr : placeholder,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: dateStr.isNotEmpty ? FontWeight.w700 : FontWeight.w500,
-                    color: dateStr.isNotEmpty ? AppColors.slate900 : AppColors.slate400,
+                Expanded(
+                  child: Text(
+                    dateStr.isNotEmpty ? dateStr : placeholder,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: dateStr.isNotEmpty ? FontWeight.w700 : FontWeight.w500,
+                      color: dateStr.isNotEmpty ? AppColors.slate900 : AppColors.slate400,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 const Icon(Icons.calendar_today_rounded, size: 18, color: AppColors.slate500),
               ],
             ),
@@ -413,7 +418,7 @@ class DateFieldWidget extends StatelessWidget {
 class SelectorWidget extends StatelessWidget {
   final String label;
   final List<String> items;
-  final String value;
+  final String? value;
   final ValueChanged<String> onChanged;
   final String? errorText;
 
