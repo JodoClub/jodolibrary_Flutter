@@ -150,6 +150,23 @@ void main() {
     expect(find.text('Student Membership Seat Fee'), findsOneWidget);
     expect(find.text('Morning Shift'), findsOneWidget);
     expect(find.text('06:00 AM - 02:00 PM'), findsOneWidget);
+    expect(find.text('AC silent reading hall'), findsNothing);
+    expect(find.byType(Switch), findsNothing);
+
+    await tester.tap(find.text('Add Plan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create Shift Plans'), findsOneWidget);
+    expect(find.text('PLAN #1'), findsOneWidget);
+    expect(find.text('Day / Night'), findsOneWidget);
+    expect(find.text('3–24 hrs'), findsOneWidget);
+    expect(find.text('Add More'), findsOneWidget);
+
+    await tester.tap(find.text('Add More'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('PLAN #2'), findsOneWidget);
+    expect(find.text('Save 2 Shift Plans'), findsOneWidget);
   });
 
   testWidgets('openOwnerDirectPaymentsPage opens dedicated Direct Student Payments page', (tester) async {

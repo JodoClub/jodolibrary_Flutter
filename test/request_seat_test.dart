@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:jodo_library/models/library_business_model.dart';
+import 'package:jodo_library/models/library_plan.dart';
 import 'package:jodo_library/screens/library_details_screen.dart';
 
 void main() {
@@ -21,6 +22,22 @@ void main() {
       operatingDays: 'Mon - Sun',
     );
 
+    const plans = [
+      LibraryPlanItem(
+        id: 'plan-day-3h',
+        libraryId: 'lib-test-1',
+        name: 'Day Shift · 3 hrs',
+        description: '',
+        shiftTiming: '3 hrs · Monthly',
+        price1m: 199,
+        price3m: 567,
+        price6m: 1075,
+        hasLocker: false,
+        hasReservedSeat: true,
+        isActive: true,
+      ),
+    ];
+
     await tester.pumpWidget(
       const MaterialApp(
         home: LibraryDetailsScreen(
@@ -29,10 +46,15 @@ void main() {
             {'seatNumber': 1, 'label': 'Seat 1', 'status': 'available'},
             {'seatNumber': 2, 'label': 'Seat 2', 'status': 'occupied'},
           ],
+          initialPlans: plans,
           isOwnerPreview: false,
         ),
       ),
     );
+
+    expect(find.text('Day Shift · 3 hrs'), findsOneWidget);
+    expect(find.text('₹199/mo'), findsOneWidget);
+    expect(find.text('For more offers & multi-month packages, please contact the library.'), findsOneWidget);
 
     expect(find.text('Request Seat'), findsOneWidget);
     await tester.tap(find.text('Request Seat'));
@@ -40,6 +62,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Request Seat / Admission'), findsOneWidget);
+    expect(find.text('For more offers & multi-month packages, please contact the library.'), findsWidgets);
     expect(find.text('Any Available Desk (Owner assigns)'), findsOneWidget);
     expect(find.text('Send Admission Request'), findsOneWidget);
     expect(find.text('1 Month'), findsOneWidget);

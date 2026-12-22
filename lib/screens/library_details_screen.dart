@@ -15,6 +15,7 @@ class LibraryDetailsScreen extends StatefulWidget {
   final String? libraryId;
   final LibraryBusinessModel? initialData;
   final List<dynamic>? initialSeats;
+  final List<LibraryPlanItem>? initialPlans;
   final bool isOwnerPreview;
 
   const LibraryDetailsScreen({
@@ -22,6 +23,7 @@ class LibraryDetailsScreen extends StatefulWidget {
     this.libraryId,
     this.initialData,
     this.initialSeats,
+    this.initialPlans,
     this.isOwnerPreview = false,
   });
 
@@ -63,6 +65,9 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialPlans != null && widget.initialPlans!.isNotEmpty) {
+      _libraryPlans = List.from(widget.initialPlans!);
+    }
     if (widget.initialSeats != null && widget.initialSeats!.isNotEmpty) {
       _seatsList = List.from(widget.initialSeats!);
       int occ = 0;
@@ -376,6 +381,27 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                         ),
                       );
                     }),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppColors.amber50,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.amber200),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.local_offer_outlined, size: 14, color: AppColors.amber800),
+                          SizedBox(width: 7),
+                          Expanded(
+                            child: Text(
+                              'For more offers & multi-month packages, please contact the library.',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.amber800),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 10),
                   ],
 
@@ -1102,51 +1128,61 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
             children: [
               Expanded(
                 flex: 2,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'STARTING FROM',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.slate400,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    Row(
+                child: Builder(
+                  builder: (_) {
+                    final activePlanPrices = _libraryPlans
+                        .where((p) => p.isActive && p.price1m > 0)
+                        .map((p) => p.price1m.toInt())
+                        .toList();
+                    final startingPrice = _library.monthlyPrice > 0
+                        ? _library.monthlyPrice.toInt()
+                        : (activePlanPrices.isNotEmpty ? activePlanPrices.reduce((a, b) => a < b ? a : b) : 0);
+
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            _library.monthlyPrice > 0
-                                ? '₹${_library.monthlyPrice.toInt()}'
-                                : 'Ask Owner',
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.primary,
-                            ),
+                        const Text(
+                          'STARTING FROM',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.slate400,
+                            letterSpacing: 0.5,
                           ),
                         ),
-                        if (_library.monthlyPrice > 0)
-                          const Flexible(
-                            child: FittedBox(
+                        Row(
+                          children: [
+                            FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                ' / month',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.slate500,
-                                  fontWeight: FontWeight.w600,
+                                startingPrice > 0 ? '₹$startingPrice' : 'Ask Owner',
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppColors.primary,
                                 ),
                               ),
                             ),
-                          ),
+                            if (startingPrice > 0)
+                              const Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    ' / month',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.slate500,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ],
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
               const SizedBox(width: 10),
@@ -2207,6 +2243,27 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                           ],
                         ),
                       )),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.amber50,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.amber200),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.local_offer_outlined, size: 14, color: AppColors.amber800),
+                        SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            'For more offers & multi-month packages, please contact the library.',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.amber800),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
