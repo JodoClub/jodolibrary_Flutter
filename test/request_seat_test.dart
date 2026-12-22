@@ -53,7 +53,7 @@ void main() {
     );
 
     expect(find.text('Day Shift · 3 hrs'), findsOneWidget);
-    expect(find.text('₹199/mo'), findsOneWidget);
+    expect(find.text('1M: ₹199/mo'), findsOneWidget);
     expect(find.text('For more offers & multi-month packages, please contact the library.'), findsOneWidget);
 
     expect(find.text('Request Seat'), findsOneWidget);
@@ -74,5 +74,63 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Seat #1 (Vacant)'), findsWidgets);
     expect(find.text('Seat #2 (Vacant)'), findsNothing);
+  });
+
+  testWidgets('LibraryDetailsScreen hides disabled 6M and shows discounted 3M rate in student view & modal', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(430, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    const lib = LibraryBusinessModel(
+      id: 'lib-test-2',
+      name: 'Focus Study Hall',
+      address: 'Kankarbagh',
+      city: 'Patna',
+      totalSeats: 30,
+      monthlyPrice: 500,
+      timing: '06:00 AM - 10:00 PM',
+      operatingDays: 'Mon - Sun',
+    );
+
+    const plans = [
+      LibraryPlanItem(
+        id: 'plan-day-8h',
+        libraryId: 'lib-test-2',
+        name: 'Day Shift · 8 hrs',
+        description: '',
+        shiftTiming: '8 hrs · Monthly',
+        price1m: 500,
+        price3m: 750,
+        price6m: 0,
+        hasLocker: false,
+        hasReservedSeat: true,
+        isActive: true,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: LibraryDetailsScreen(
+          initialData: lib,
+          initialSeats: [
+            {'seatNumber': 1, 'label': 'Seat 1', 'status': 'available'},
+          ],
+          initialPlans: plans,
+          isOwnerPreview: false,
+        ),
+      ),
+    );
+
+    expect(find.text('1M: ₹500/mo'), findsOneWidget);
+    expect(find.text('3M: ₹250/mo (-50%)'), findsOneWidget);
+
+    await tester.tap(find.text('Request Seat'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('1 Month'), findsOneWidget);
+    expect(find.text('3 Months'), findsOneWidget);
+    expect(find.text('6 Months'), findsNothing);
+    expect(find.text('₹250/mo (-50%)'), findsOneWidget);
   });
 }

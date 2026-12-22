@@ -67,6 +67,7 @@ class FormFieldWidget extends StatelessWidget {
   final VoidCallback? onTap;
   final Widget? suffixIcon;
   final bool obscureText;
+  final EdgeInsets scrollPadding;
 
   const FormFieldWidget({
     super.key,
@@ -85,6 +86,7 @@ class FormFieldWidget extends StatelessWidget {
     this.onTap,
     this.suffixIcon,
     this.obscureText = false,
+    this.scrollPadding = const EdgeInsets.fromLTRB(20, 20, 20, 96),
   });
 
   @override
@@ -154,6 +156,7 @@ class FormFieldWidget extends StatelessWidget {
                   maxLength: maxLength,
                   readOnly: readOnly,
                   obscureText: obscureText,
+                  scrollPadding: scrollPadding,
                   onTap: onTap,
                   style: const TextStyle(
                     fontSize: 14,

@@ -59,6 +59,15 @@ class LibraryPlanItem {
     );
   }
 
+  bool get has3mPlan => price3m > 0;
+  bool get has6mPlan => price6m > 0;
+
+  List<String> get availableDurations => [
+        '1m',
+        if (has3mPlan) '3m',
+        if (has6mPlan) '6m',
+      ];
+
   int monthsForDuration(String duration) {
     switch (duration.toLowerCase()) {
       case '3m':

@@ -160,8 +160,29 @@ void main() {
     expect(find.text('PLAN #1'), findsOneWidget);
     expect(find.text('Day / Night'), findsOneWidget);
     expect(find.text('3–24 hrs'), findsOneWidget);
+    expect(find.text('3 Month Plan'), findsOneWidget);
+    expect(find.text('6 Month Plan'), findsOneWidget);
     expect(find.text('Add More'), findsOneWidget);
 
+    await tester.enterText(find.byType(TextField).first, '500');
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('3 Month Plan'));
+    await tester.tap(find.text('3 Month Plan'));
+    await tester.pumpAndSettle();
+
+    final dropdown3m = find.byType(DropdownButton<int>).first;
+    await tester.ensureVisible(dropdown3m);
+    await tester.tap(dropdown3m);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('50% off').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 Month: ₹500/mo', findRichText: true), findsOneWidget);
+    expect(find.text('₹250/mo (Total ₹750)'), findsOneWidget);
+    expect(find.text('3 Month (50% off): ₹250/mo · Total ₹750', findRichText: true), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Add More'));
     await tester.tap(find.text('Add More'));
     await tester.pumpAndSettle();
 

@@ -57,6 +57,7 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
 
   bool _isSaving = false;
   bool _isUploadingPhoto = false;
+  bool _sameAsContactForWa = false;
 
   final List<String> _timingPresets = [
     '24 Hours Open (24×7)',
@@ -88,16 +89,19 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
     _priceCtrl = TextEditingController(
       text: p.monthlyPrice > 0 ? p.monthlyPrice.toInt().toString() : '',
     );
-    _mapsCtrl = TextEditingController(text: p.googleMapsUrl ?? '');
+    _mapsCtrl = TextEditingController(text: _defaultUrlText(p.googleMapsUrl));
     _timingCtrl = TextEditingController(text: p.timing);
     _daysCtrl = TextEditingController(text: p.operatingDays);
-    _phoneCtrl = TextEditingController(text: (p.contactPhone ?? '').replaceAll('+91', '').trim());
+    final initialPhone = (p.contactPhone ?? '').replaceAll('+91', '').trim();
+    final initialWa = (p.whatsappNumber ?? '').replaceAll('+91', '').trim();
+    _phoneCtrl = TextEditingController(text: initialPhone);
     _emailCtrl = TextEditingController(text: p.contactEmail ?? '');
-    _waCtrl = TextEditingController(text: (p.whatsappNumber ?? '').replaceAll('+91', '').trim());
-    _webCtrl = TextEditingController(text: p.websiteUrl ?? '');
-    _instaCtrl = TextEditingController(text: p.instagramUrl ?? '');
-    _fbCtrl = TextEditingController(text: p.facebookUrl ?? '');
-    _ytCtrl = TextEditingController(text: p.youtubeUrl ?? '');
+    _waCtrl = TextEditingController(text: initialWa);
+    _sameAsContactForWa = initialPhone.isNotEmpty && initialPhone == initialWa;
+    _webCtrl = TextEditingController(text: _defaultUrlText(p.websiteUrl));
+    _instaCtrl = TextEditingController(text: _defaultUrlText(p.instagramUrl));
+    _fbCtrl = TextEditingController(text: _defaultUrlText(p.facebookUrl));
+    _ytCtrl = TextEditingController(text: _defaultUrlText(p.youtubeUrl));
 
     _photos = List<String>.from(p.photos);
     _selectedFacilities = Set<String>.from(p.amenities);
@@ -114,6 +118,32 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
       return '$host$trimmed';
     }
     return trimmed;
+  }
+
+  static String _defaultUrlText(String? raw) {
+    final trimmed = raw?.trim() ?? '';
+    return trimmed.isNotEmpty ? trimmed : 'https://';
+  }
+
+  static String _cleanUrlInput(String raw) {
+    var v = raw.trim();
+    final lower = v.toLowerCase();
+    if (lower.startsWith('https://https://')) {
+      v = v.substring('https://'.length);
+    } else if (lower.startsWith('https://http://')) {
+      v = v.substring('https://'.length);
+    }
+    return v;
+  }
+
+  static bool _isBlankOrDefaultScheme(String raw) {
+    final cleaned = _cleanUrlInput(raw).toLowerCase();
+    return cleaned.isEmpty || cleaned == 'https://' || cleaned == 'http://';
+  }
+
+  static String? _optionalUrlValue(String raw) {
+    if (_isBlankOrDefaultScheme(raw)) return null;
+    return _cleanUrlInput(raw);
   }
 
   @override
@@ -261,8 +291,8 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
   }
 
   Future<void> _testGoogleMaps() async {
-    final link = _mapsCtrl.text.trim();
-    if (link.isEmpty) {
+    final link = _cleanUrlInput(_mapsCtrl.text);
+    if (_isBlankOrDefaultScheme(link)) {
       _showToast('Enter link first', 'Please enter your Google Maps location URL above.');
       return;
     }
@@ -326,16 +356,16 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
           : (double.tryParse(_priceCtrl.text.trim()) ?? widget.initialProfile.monthlyPrice),
       rating: widget.initialProfile.rating,
       photos: _photos,
-      googleMapsUrl: _mapsCtrl.text.trim().isNotEmpty ? _mapsCtrl.text.trim() : null,
+      googleMapsUrl: _optionalUrlValue(_mapsCtrl.text),
       timing: _timingCtrl.text.trim(),
       operatingDays: _daysCtrl.text.trim(),
       contactPhone: _phoneCtrl.text.trim().isNotEmpty ? '+91${_phoneCtrl.text.trim()}' : null,
       contactEmail: _emailCtrl.text.trim().isNotEmpty ? _emailCtrl.text.trim() : null,
-      websiteUrl: _webCtrl.text.trim().isNotEmpty ? _webCtrl.text.trim() : null,
+      websiteUrl: _optionalUrlValue(_webCtrl.text),
       whatsappNumber: _waCtrl.text.trim().isNotEmpty ? '+91${_waCtrl.text.trim()}' : null,
-      instagramUrl: _instaCtrl.text.trim().isNotEmpty ? _instaCtrl.text.trim() : null,
-      facebookUrl: _fbCtrl.text.trim().isNotEmpty ? _fbCtrl.text.trim() : null,
-      youtubeUrl: _ytCtrl.text.trim().isNotEmpty ? _ytCtrl.text.trim() : null,
+      instagramUrl: _optionalUrlValue(_instaCtrl.text),
+      facebookUrl: _optionalUrlValue(_fbCtrl.text),
+      youtubeUrl: _optionalUrlValue(_ytCtrl.text),
       amenities: _selectedFacilities.toList(),
       ownerName: widget.initialProfile.ownerName,
       ownerUserId: widget.initialProfile.ownerUserId,
@@ -365,7 +395,10 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
       'YouTube link': _ytCtrl,
     };
     for (final entry in fields.entries) {
-      final normalized = SafeUrl.normalizeWebLink(entry.value.text);
+      final cleaned = _cleanUrlInput(entry.value.text);
+      if (cleaned != entry.value.text.trim()) entry.value.text = cleaned;
+      if (_isBlankOrDefaultScheme(cleaned)) continue;
+      final normalized = SafeUrl.normalizeWebLink(cleaned);
       if (normalized == null) {
         _showToast('Invalid ${entry.key}', 'Please enter a valid web link (https://...).');
         return false;
@@ -678,7 +711,7 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
         behavior: HitTestBehavior.opaque,
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -713,7 +746,7 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
           ),
         ),
       ),
-      bottomSheet: Container(
+      bottomNavigationBar: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         decoration: BoxDecoration(
           color: Colors.white,
@@ -775,28 +808,36 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: const [
-                  Icon(Icons.photo_library_rounded, color: AppColors.primary, size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    'Library Photos',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: _photos.length >= 5 ? AppColors.emerald50 : AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(12),
+              const Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.photo_library_rounded, color: AppColors.primary, size: 18),
+                    SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Library Photos',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
+                      ),
+                    ),
+                  ],
                 ),
-                child: Text(
-                  '${_photos.length}/5 Photos ${_photos.length >= 5 ? "(Max reached)" : "(Min. 5 recommended)"}',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: _photos.length >= 5 ? AppColors.emerald600 : AppColors.primary,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: _photos.length >= 5 ? AppColors.emerald50 : AppColors.primaryLight,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '${_photos.length}/5 Photos ${_photos.length >= 5 ? "(Max reached)" : "(Min. 5 recommended)"}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: _photos.length >= 5 ? AppColors.emerald600 : AppColors.primary,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
@@ -929,16 +970,21 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: const [
-                  Icon(Icons.check_circle_rounded, color: AppColors.emerald600, size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    'Provided Facilities',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
-                  ),
-                ],
+              const Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.check_circle_rounded, color: AppColors.emerald600, size: 18),
+                    SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Provided Facilities',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
@@ -1125,13 +1171,15 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: const [
+          const Row(
+            children: [
               Icon(Icons.edit_note_rounded, color: AppColors.primary, size: 18),
               SizedBox(width: 8),
-              Text(
-                'Core Details & Pricing',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
+              Expanded(
+                child: Text(
+                  'Core Details & Pricing',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
+                ),
               ),
             ],
           ),
@@ -1216,13 +1264,15 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: const [
+          const Row(
+            children: [
               Icon(Icons.location_on_rounded, color: AppColors.primary, size: 18),
               SizedBox(width: 8),
-              Text(
-                'Google Maps Navigation Link',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
+              Expanded(
+                child: Text(
+                  'Google Maps Navigation Link',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
+                ),
               ),
             ],
           ),
@@ -1236,6 +1286,7 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
             label: 'GOOGLE MAPS URL OR SHARE LINK',
             placeholder: 'https://maps.app.goo.gl/...',
             controller: _mapsCtrl,
+            keyboardType: TextInputType.url,
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -1299,13 +1350,15 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: const [
+          const Row(
+            children: [
               Icon(Icons.schedule_rounded, color: AppColors.primary, size: 18),
               SizedBox(width: 8),
-              Text(
-                'Operating Hours & Days',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
+              Expanded(
+                child: Text(
+                  'Operating Hours & Days',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
+                ),
               ),
             ],
           ),
@@ -1372,13 +1425,15 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: const [
+          const Row(
+            children: [
               Icon(Icons.contact_phone_rounded, color: AppColors.primary, size: 18),
               SizedBox(width: 8),
-              Text(
-                'Business Contact & Social Links',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
+              Expanded(
+                child: Text(
+                  'Business Contact & Social Links',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.slate900),
+                ),
               ),
             ],
           ),
@@ -1396,8 +1451,57 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
             controller: _phoneCtrl,
             keyboardType: TextInputType.phone,
             maxLength: 10,
+            onChanged: (val) {
+              if (_sameAsContactForWa) {
+                _waCtrl.text = val;
+              }
+            },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 6),
+          InkWell(
+            onTap: () {
+              setState(() {
+                _sameAsContactForWa = !_sameAsContactForWa;
+                if (_sameAsContactForWa) {
+                  _waCtrl.text = _phoneCtrl.text;
+                }
+              });
+            },
+            borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Checkbox(
+                    value: _sameAsContactForWa,
+                    onChanged: (checked) {
+                      setState(() {
+                        _sameAsContactForWa = checked == true;
+                        if (_sameAsContactForWa) {
+                          _waCtrl.text = _phoneCtrl.text;
+                        }
+                      });
+                    },
+                    activeColor: AppColors.primary,
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  const SizedBox(width: 4),
+                  const Expanded(
+                    child: Text(
+                      'Same as WhatsApp number',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.slate700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           // Single row for WhatsApp Number
           FormFieldWidget(
             label: 'WHATSAPP BUSINESS NUMBER',
@@ -1406,6 +1510,11 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
             controller: _waCtrl,
             keyboardType: TextInputType.phone,
             maxLength: 10,
+            onChanged: (val) {
+              if (_sameAsContactForWa && val != _phoneCtrl.text) {
+                setState(() => _sameAsContactForWa = false);
+              }
+            },
           ),
           const SizedBox(height: 12),
           FormFieldWidget(
@@ -1419,24 +1528,29 @@ class _OwnerBusinessProfileScreenState extends State<OwnerBusinessProfileScreen>
             label: 'OFFICIAL WEBSITE',
             placeholder: 'https://24sevenlibrary.in',
             controller: _webCtrl,
+            keyboardType: TextInputType.url,
           ),
           const SizedBox(height: 12),
           FormFieldWidget(
             label: 'INSTAGRAM LINK',
             placeholder: 'https://instagram.com/your_library',
             controller: _instaCtrl,
+            keyboardType: TextInputType.url,
           ),
           const SizedBox(height: 12),
           FormFieldWidget(
             label: 'FACEBOOK PAGE',
             placeholder: 'https://facebook.com/your_library',
             controller: _fbCtrl,
+            keyboardType: TextInputType.url,
           ),
           const SizedBox(height: 12),
           FormFieldWidget(
             label: 'YOUTUBE CHANNEL (OPTIONAL)',
             placeholder: 'https://youtube.com/@your_library',
             controller: _ytCtrl,
+            keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.done,
           ),
         ],
       ),

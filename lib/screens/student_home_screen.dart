@@ -5550,6 +5550,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                       (p) => p.matchesPlanName(currentPlanName),
                       orElse: () => fetchedPlans.first,
                     );
+                    if (!selectedPlan!.availableDurations.contains(_selectedPlanDuration)) {
+                      _selectedPlanDuration = '1m';
+                    }
                   }
                 } else {
                   plansError = res.message;
@@ -5561,8 +5564,14 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
           final activePlan = selectedPlan;
           final effectiveMonthly = activePlan?.price1m ?? fallbackMonthlyFee;
           final price1m = activePlan?.feeForDuration('1m') ?? effectiveMonthly;
-          final price3m = activePlan?.feeForDuration('3m') ?? (effectiveMonthly * 3 * 0.95);
-          final price6m = activePlan?.feeForDuration('6m') ?? (effectiveMonthly * 6 * 0.90);
+          final show3m = activePlan == null || activePlan.has3mPlan;
+          final show6m = activePlan == null || activePlan.has6mPlan;
+          final price3m = activePlan != null
+              ? (activePlan.has3mPlan ? activePlan.feeForDuration('3m') : 0.0)
+              : (effectiveMonthly * 3 * 0.95);
+          final price6m = activePlan != null
+              ? (activePlan.has6mPlan ? activePlan.feeForDuration('6m') : 0.0)
+              : (effectiveMonthly * 6 * 0.90);
 
           final durationOptions = [
             {
@@ -5573,28 +5582,42 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
               'tag': activePlan?.durationBadge('1m') ?? 'Standard Plan',
               'detail': '30 Days · ${activePlan?.shiftTiming ?? (_activeMembershipData?['shiftTiming']?.toString() ?? 'Standard Shift')}',
             },
-            {
-              'id': '3m',
-              'title': '3 Months (Quarterly)',
-              'amount': price3m,
-              'price': formatPrice(price3m),
-              'tag': activePlan?.durationBadge('3m') ?? 'Save 5%',
-              'detail': '90 Days · ₹${(price3m / 3).round()}/mo effective',
-            },
-            {
-              'id': '6m',
-              'title': '6 Months (Semester)',
-              'amount': price6m,
-              'price': formatPrice(price6m),
-              'tag': activePlan?.durationBadge('6m') ?? 'Save 10%',
-              'detail': '180 Days · ₹${(price6m / 6).round()}/mo effective',
-            },
+            if (show3m)
+              {
+                'id': '3m',
+                'title': '3 Months (Quarterly)',
+                'amount': price3m,
+                'price': formatPrice(price3m),
+                'tag': activePlan != null
+                    ? (activePlan.discountPercentFor('3m') > 0
+                        ? 'Save ${activePlan.discountPercentFor('3m')}%'
+                        : activePlan.durationBadge('3m'))
+                    : 'Save 5%',
+                'detail': '90 Days · ₹${(price3m / 3).round()}/mo effective',
+              },
+            if (show6m)
+              {
+                'id': '6m',
+                'title': '6 Months (Semester)',
+                'amount': price6m,
+                'price': formatPrice(price6m),
+                'tag': activePlan != null
+                    ? (activePlan.discountPercentFor('6m') > 0
+                        ? 'Save ${activePlan.discountPercentFor('6m')}%'
+                        : activePlan.durationBadge('6m'))
+                    : 'Save 10%',
+                'detail': '180 Days · ₹${(price6m / 6).round()}/mo effective',
+              },
           ];
+
+          final effectiveSelectedDuration = durationOptions.any((d) => d['id'] == _selectedPlanDuration)
+              ? _selectedPlanDuration
+              : '1m';
 
           Future<void> onSubmit() async {
             if (isSubmitting) return;
             final chosenOpt = durationOptions.firstWhere(
-              (d) => d['id'] == _selectedPlanDuration,
+              (d) => d['id'] == effectiveSelectedDuration,
               orElse: () => durationOptions.first,
             );
             final chosenAmount = chosenOpt['amount'] as double;
@@ -5603,7 +5626,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
               qrError = null;
             });
             final data = await _submitRealPlanRenewal(
-              duration: _selectedPlanDuration,
+              duration: effectiveSelectedDuration,
               paymentMethod: selectedPaymentMethod,
               planId: activePlan?.id,
               amountPaid: chosenAmount > 0 ? chosenAmount : null,
@@ -5822,7 +5845,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                 selected: isPlanSel,
                                 selectedColor: AppColors.slate900,
                                 backgroundColor: AppColors.slate50,
-                                onSelected: (_) => setRenewState(() => selectedPlan = plan),
+                                onSelected: (_) => setRenewState(() {
+                                  selectedPlan = plan;
+                                  if (!plan.availableDurations.contains(_selectedPlanDuration)) {
+                                    _selectedPlanDuration = '1m';
+                                  }
+                                }),
                               ),
                             );
                           }).toList(),
@@ -5845,7 +5873,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                     ],
                     ...durationOptions.map((p) {
                       final id = p['id'] as String;
-                      final isSel = _selectedPlanDuration == id;
+                      final isSel = effectiveSelectedDuration == id;
                       return InkWell(
                         borderRadius: BorderRadius.circular(18),
                         onTap: () => setRenewState(() => _selectedPlanDuration = id),

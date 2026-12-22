@@ -6607,6 +6607,9 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                     activePlans = _ownerPlans.where((p) => p.isActive).toList();
                                     if (activePlans.isNotEmpty) {
                                       selectedPlan = activePlans.last;
+                                      if (!selectedPlan!.availableDurations.contains(selectedDuration)) {
+                                        selectedDuration = '1m';
+                                      }
                                       assignDedicatedSeat = selectedPlan!.hasReservedSeat || selectedDuration != '1m';
                                       feeCtrl.text = selectedPlan!.feeForDuration(selectedDuration).toInt().toString();
                                     }
@@ -6636,6 +6639,9 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                               activePlans = _ownerPlans.where((p) => p.isActive).toList();
                               if (selectedPlan == null && activePlans.isNotEmpty) {
                                 selectedPlan = activePlans.first;
+                                if (!selectedPlan!.availableDurations.contains(selectedDuration)) {
+                                  selectedDuration = '1m';
+                                }
                                 assignDedicatedSeat = selectedPlan!.hasReservedSeat || selectedDuration != '1m';
                                 feeCtrl.text = selectedPlan!.feeForDuration(selectedDuration).toInt().toString();
                               }
@@ -6681,6 +6687,9 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                         activePlans = _ownerPlans.where((p) => p.isActive).toList();
                                         if (activePlans.isNotEmpty) {
                                           selectedPlan = activePlans.first;
+                                          if (!selectedPlan!.availableDurations.contains(selectedDuration)) {
+                                            selectedDuration = '1m';
+                                          }
                                           assignDedicatedSeat = selectedPlan!.hasReservedSeat || selectedDuration != '1m';
                                           feeCtrl.text = selectedPlan!.feeForDuration(selectedDuration).toInt().toString();
                                         }
@@ -6701,6 +6710,9 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                             onTap: () {
                               setModalState(() {
                                 selectedPlan = plan;
+                                if (!plan.availableDurations.contains(selectedDuration)) {
+                                  selectedDuration = '1m';
+                                }
                                 assignDedicatedSeat = plan.hasReservedSeat || selectedDuration != '1m';
                                 feeCtrl.text = plan.feeForDuration(selectedDuration).toInt().toString();
                               });
@@ -6760,7 +6772,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          '${plan.shiftTiming} · ₹${plan.price1m.toInt()}/mo${plan.hasLocker ? " · Locker" : ""}',
+                                          '${plan.shiftTiming} · 1M ₹${plan.price1m.toInt()}/mo${plan.has3mPlan ? " · 3M ₹${plan.effectiveMonthlyFor('3m').round()}/mo" : ""}${plan.has6mPlan ? " · 6M ₹${plan.effectiveMonthlyFor('6m').round()}/mo" : ""}${plan.hasLocker ? " · Locker" : ""}',
                                           style: const TextStyle(fontSize: 10.5, color: AppColors.slate500, fontWeight: FontWeight.w600),
                                         ),
                                       ],
@@ -6790,15 +6802,15 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                     ),
                     const SizedBox(height: 6),
                     Row(
-                      children: const [
-                        {'code': '1m', 'label': '1 Month'},
-                        {'code': '3m', 'label': '3 Months'},
-                        {'code': '6m', 'label': '6 Months'},
-                      ].map((dur) {
-                        final code = dur['code']!;
+                      children: (selectedPlan?.availableDurations ?? const ['1m']).map((code) {
+                        final label = code == '1m' ? '1 Month' : (code == '3m' ? '3 Months' : '6 Months');
                         final isSel = selectedDuration == code;
-                        final feeForDur = selectedPlan?.feeForDuration(code).toInt() ?? 0;
-                        final badge = selectedPlan?.durationBadge(code) ?? 'Standard';
+                        final feeForDur = selectedPlan?.feeForDuration(code).round() ?? 0;
+                        final perMonth = selectedPlan?.effectiveMonthlyFor(code).round() ?? 0;
+                        final discPct = selectedPlan?.discountPercentFor(code) ?? 0;
+                        final badge = code == '1m'
+                            ? 'Standard'
+                            : (discPct > 0 ? 'Save $discPct%' : (selectedPlan?.durationBadge(code) ?? 'Multi-Month'));
                         return Expanded(
                           child: InkWell(
                             onTap: selectedPlan == null
@@ -6826,7 +6838,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    dur['label']!,
+                                    label,
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w900,
@@ -6851,13 +6863,24 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    feeForDur > 0 ? '₹$feeForDur' : '--',
+                                    perMonth > 0 ? '₹$perMonth/mo' : '--',
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w900,
                                       color: isSel ? Colors.white : AppColors.slate900,
                                     ),
                                   ),
+                                  if (code != '1m' && feeForDur > 0) ...[
+                                    const SizedBox(height: 1),
+                                    Text(
+                                      'Total ₹$feeForDur',
+                                      style: TextStyle(
+                                        fontSize: 8.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: isSel ? Colors.white70 : AppColors.slate500,
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -6986,8 +7009,8 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                           if (selectedPlan != null)
                             Text(
                               selectedDuration == '1m'
-                                  ? 'Standard monthly rate: ₹${selectedPlan!.price1m.toInt()}/month'
-                                  : 'Effective monthly rate: ₹${selectedPlan!.effectiveMonthlyFor(selectedDuration).toInt()}/mo (Standard: ₹${selectedPlan!.price1m.toInt()}/mo)',
+                                  ? '1 Month rate: ₹${selectedPlan!.price1m.toInt()}/mo'
+                                  : '${selectedDuration == "3m" ? "3 Month" : "6 Month"}${selectedPlan!.discountPercentFor(selectedDuration) > 0 ? " (${selectedPlan!.discountPercentFor(selectedDuration)}% off)" : ""}: ₹${selectedPlan!.effectiveMonthlyFor(selectedDuration).round()}/mo · Total ₹${selectedPlan!.feeForDuration(selectedDuration).round()} (1M: ₹${selectedPlan!.price1m.toInt()}/mo)',
                               style: const TextStyle(fontSize: 9.5, color: AppColors.slate500, fontWeight: FontWeight.w600),
                             ),
                         ],

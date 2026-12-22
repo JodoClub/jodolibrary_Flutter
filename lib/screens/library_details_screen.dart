@@ -346,7 +346,14 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                     ...activePlans.map((p) {
                       final isSel = selectedPlan?.id == p.id;
                       return GestureDetector(
-                        onTap: submitting ? null : () => setModalState(() => selectedPlan = p),
+                        onTap: submitting
+                            ? null
+                            : () => setModalState(() {
+                                  selectedPlan = p;
+                                  if (!p.availableDurations.contains(selectedDuration)) {
+                                    selectedDuration = '1m';
+                                  }
+                                }),
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 8),
                           padding: const EdgeInsets.all(12),
@@ -372,9 +379,24 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                                   ],
                                 ),
                               ),
-                              Text(
-                                '₹${p.price1m.toInt()}/mo',
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: AppColors.primary),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    '₹${p.price1m.toInt()}/mo',
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: AppColors.primary),
+                                  ),
+                                  if (p.has3mPlan)
+                                    Text(
+                                      '3M: ₹${p.effectiveMonthlyFor('3m').round()}/mo${p.discountPercentFor('3m') > 0 ? " (-${p.discountPercentFor('3m')}%)" : ""}',
+                                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.emerald700),
+                                    ),
+                                  if (p.has6mPlan)
+                                    Text(
+                                      '6M: ₹${p.effectiveMonthlyFor('6m').round()}/mo${p.discountPercentFor('6m') > 0 ? " (-${p.discountPercentFor('6m')}%)" : ""}',
+                                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.emerald700),
+                                    ),
+                                ],
                               ),
                             ],
                           ),
@@ -412,32 +434,59 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      for (final code in const ['1m', '3m', '6m']) ...[
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: submitting ? null : () => setModalState(() => selectedDuration = code),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              decoration: BoxDecoration(
-                                color: selectedDuration == code ? AppColors.primary : AppColors.slate50,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: selectedDuration == code ? AppColors.primary : AppColors.slate200,
+                      for (var i = 0; i < (selectedPlan?.availableDurations ?? const ['1m']).length; i++) ...[
+                        Builder(
+                          builder: (_) {
+                            final durations = selectedPlan?.availableDurations ?? const ['1m'];
+                            final code = durations[i];
+                            final isSel = selectedDuration == code;
+                            final perMo = selectedPlan != null
+                                ? selectedPlan!.effectiveMonthlyFor(code).round()
+                                : _library.monthlyPrice.toInt();
+                            final discPct = code == '1m' ? 0 : (selectedPlan?.discountPercentFor(code) ?? 0);
+                            return Expanded(
+                              child: GestureDetector(
+                                onTap: submitting ? null : () => setModalState(() => selectedDuration = code),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                                  decoration: BoxDecoration(
+                                    color: isSel ? AppColors.primary : AppColors.slate50,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: isSel ? AppColors.primary : AppColors.slate200,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        code == '1m' ? '1 Month' : (code == '3m' ? '3 Months' : '6 Months'),
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: isSel ? Colors.white : AppColors.slate700,
+                                        ),
+                                      ),
+                                      if (perMo > 0) ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '₹$perMo/mo${discPct > 0 ? " (-$discPct%)" : ""}',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color: isSel ? Colors.white70 : AppColors.emerald700,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
                                 ),
                               ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                code == '1m' ? '1 Month' : (code == '3m' ? '3 Months' : '6 Months'),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  color: selectedDuration == code ? Colors.white : AppColors.slate700,
-                                ),
-                              ),
-                            ),
-                          ),
+                            );
+                          },
                         ),
-                        if (code != '6m') const SizedBox(width: 8),
+                        if (i < (selectedPlan?.availableDurations ?? const ['1m']).length - 1) const SizedBox(width: 8),
                       ],
                     ],
                   ),
@@ -485,9 +534,19 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'Estimated Plan Fee',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.emerald800),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Estimated Plan Fee',
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.emerald800),
+                              ),
+                              if (selectedPlan != null && selectedDuration != '1m')
+                                Text(
+                                  '₹${selectedPlan!.effectiveMonthlyFor(selectedDuration).round()}/mo${selectedPlan!.discountPercentFor(selectedDuration) > 0 ? " (${selectedPlan!.discountPercentFor(selectedDuration)}% off)" : ""}',
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.emerald700),
+                                ),
+                            ],
                           ),
                           Text(
                             '₹$feeVal',
@@ -1958,16 +2017,18 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: const [
+          const Row(
+            children: [
               Icon(Icons.contact_mail_rounded, color: AppColors.primary, size: 18),
               SizedBox(width: 8),
-              Text(
-                'Business & Social Contact',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.slate900,
+              Expanded(
+                child: Text(
+                  'Business & Social Contact',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.slate900,
+                  ),
                 ),
               ),
             ],
@@ -2198,48 +2259,96 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                   ),
                   const SizedBox(height: 8),
                   ..._libraryPlans.where((p) => p.isActive).map((p) => Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        p.name,
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.slate800,
+                                        ),
+                                      ),
+                                      Text(
+                                        p.shiftTiming,
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w500,
+                                          color: AppColors.slate500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryLight,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    '1M: ₹${p.price1m.toInt()}/mo',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (p.has3mPlan || p.has6mPlan) ...[
+                              const SizedBox(height: 4),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
                                 children: [
-                                  Text(
-                                    p.name,
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.slate800,
+                                  if (p.has3mPlan)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.emerald50,
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(color: AppColors.emerald200),
+                                      ),
+                                      child: Text(
+                                        '3M: ₹${p.effectiveMonthlyFor('3m').round()}/mo${p.discountPercentFor('3m') > 0 ? " (-${p.discountPercentFor('3m')}%)" : ""}',
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.emerald700,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    p.shiftTiming,
-                                    style: const TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w500,
-                                      color: AppColors.slate500,
+                                  if (p.has6mPlan)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.emerald50,
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(color: AppColors.emerald200),
+                                      ),
+                                      child: Text(
+                                        '6M: ₹${p.effectiveMonthlyFor('6m').round()}/mo${p.discountPercentFor('6m') > 0 ? " (-${p.discountPercentFor('6m')}%)" : ""}',
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.emerald700,
+                                        ),
+                                      ),
                                     ),
-                                  ),
                                 ],
                               ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: AppColors.primaryLight,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                '₹${p.price1m.toInt()}/mo',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.primary,
-                                ),
-                              ),
-                            ),
+                            ],
                           ],
                         ),
                       )),

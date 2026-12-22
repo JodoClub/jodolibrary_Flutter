@@ -7,6 +7,7 @@ import 'custom_button.dart';
 
 const List<String> ownerShiftTypeOptions = ['Day Shift', 'Night Shift'];
 const List<String> ownerShiftHourOptions = ['3 hrs', '6 hrs', '8 hrs', '12 hrs', '24 hrs'];
+const List<int> ownerPlanDiscountOptions = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 75];
 
 /// Opens the dedicated full page for managing Student Membership Seat Fee plans.
 Future<void> openStudentMembershipPlansPage(
@@ -188,7 +189,7 @@ class _StudentMembershipPlansScreenState extends State<StudentMembershipPlansScr
                   SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Choose Day or Night shift, select hours (3–24 hrs), and set your custom monthly seat fee.',
+                      'Choose Day or Night shift, hours (3–24 hrs), monthly fee, and optional 3-month or 6-month % discounts.',
                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.slate700, height: 1.35),
                     ),
                   ),
@@ -332,7 +333,7 @@ class OwnerPlansCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Add shift plans (Day / Night, 3–24 hrs) with custom monthly fees for students.',
+                    'Add shift plans (Day / Night, 3–24 hrs) with monthly rates and optional 3M/6M % offers.',
                     style: TextStyle(fontSize: 11.5, color: AppColors.slate500, height: 1.4),
                   ),
                   const SizedBox(height: 10),
@@ -346,6 +347,8 @@ class OwnerPlansCard extends StatelessWidget {
           else
             Column(
               children: activePlans.map((plan) {
+                final d3 = plan.discountPercentFor('3m');
+                final d6 = plan.discountPercentFor('6m');
                 return Container(
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -354,80 +357,90 @@ class OwnerPlansCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: AppColors.slate200),
                   ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              plan.name,
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w900,
-                                color: AppColors.slate900,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            if (plan.shiftTiming.trim().isNotEmpty &&
-                                plan.shiftTiming.trim() != plan.name.trim()) ...[
-                              const SizedBox(height: 3),
-                              Row(
-                                children: [
-                                  const Icon(Icons.schedule_rounded, size: 12.5, color: AppColors.primary),
-                                  const SizedBox(width: 4),
-                                  Flexible(
-                                    child: Text(
-                                      plan.shiftTiming,
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.primary,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  plan.name,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w900,
+                                    color: AppColors.slate900,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (plan.shiftTiming.trim().isNotEmpty &&
+                                    plan.shiftTiming.trim() != plan.name.trim()) ...[
+                                  const SizedBox(height: 3),
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.schedule_rounded, size: 12.5, color: AppColors.primary),
+                                      const SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text(
+                                          plan.shiftTiming,
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.primary,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
                                       ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
+                                    ],
                                   ),
                                 ],
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.indigo200),
-                        ),
-                        child: Text(
-                          '${LibraryPlanItem.formatInr(plan.price1m)}/mo',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w900,
-                            color: AppColors.primary,
+                              ],
+                            ),
                           ),
-                        ),
+                          IconButton(
+                            onPressed: () => onEditPlan(plan),
+                            tooltip: 'Edit plan',
+                            icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.slate700),
+                            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                            padding: EdgeInsets.zero,
+                          ),
+                          if (onDeletePlan != null)
+                            IconButton(
+                              onPressed: () => onDeletePlan!(plan),
+                              tooltip: 'Delete plan',
+                              icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.rose600),
+                              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                              padding: EdgeInsets.zero,
+                            ),
+                        ],
                       ),
-                      const SizedBox(width: 4),
-                      IconButton(
-                        onPressed: () => onEditPlan(plan),
-                        tooltip: 'Edit plan',
-                        icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.slate700),
-                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        padding: EdgeInsets.zero,
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          _PlanPriceChip(
+                            label: '1 Month',
+                            rateText: '${LibraryPlanItem.formatInr(plan.price1m)}/mo',
+                          ),
+                          if (plan.has3mPlan)
+                            _PlanPriceChip(
+                              label: '3 Months',
+                              rateText: '${LibraryPlanItem.formatInr(plan.effectiveMonthlyFor('3m'))}/mo',
+                              badge: d3 > 0 ? '$d3% off' : null,
+                            ),
+                          if (plan.has6mPlan)
+                            _PlanPriceChip(
+                              label: '6 Months',
+                              rateText: '${LibraryPlanItem.formatInr(plan.effectiveMonthlyFor('6m'))}/mo',
+                              badge: d6 > 0 ? '$d6% off' : null,
+                            ),
+                        ],
                       ),
-                      if (onDeletePlan != null)
-                        IconButton(
-                          onPressed: () => onDeletePlan!(plan),
-                          tooltip: 'Delete plan',
-                          icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.rose600),
-                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                          padding: EdgeInsets.zero,
-                        ),
                     ],
                   ),
                 );
@@ -439,16 +452,88 @@ class OwnerPlansCard extends StatelessWidget {
   }
 }
 
+class _PlanPriceChip extends StatelessWidget {
+  final String label;
+  final String rateText;
+  final String? badge;
+
+  const _PlanPriceChip({
+    required this.label,
+    required this.rateText,
+    this.badge,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.slate200),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$label: ',
+            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.slate500),
+          ),
+          Text(
+            rateText,
+            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: AppColors.slate900),
+          ),
+          if (badge != null) ...[
+            const SizedBox(width: 5),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              decoration: BoxDecoration(
+                color: AppColors.emerald50,
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Text(
+                badge!,
+                style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: AppColors.emerald700),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _ShiftPlanDraft {
   String? shiftType;
   String? durationHours;
   final TextEditingController priceCtrl;
+  bool enable3m;
+  int discount3m;
+  bool enable6m;
+  int discount6m;
 
   _ShiftPlanDraft({
     this.shiftType,
     this.durationHours,
     String initialPrice = '',
+    this.enable3m = false,
+    this.discount3m = 10,
+    this.enable6m = false,
+    this.discount6m = 20,
   }) : priceCtrl = TextEditingController(text: initialPrice);
+
+  double get monthlyBase => double.tryParse(priceCtrl.text.trim()) ?? 0.0;
+
+  double discountedMonthly(int discountPercent) {
+    if (monthlyBase <= 0) return 0.0;
+    return ((monthlyBase * (100 - discountPercent) / 100) * 100).roundToDouble() / 100;
+  }
+
+  double get monthly3m => discountedMonthly(discount3m);
+  double get total3m => enable3m ? ((monthly3m * 3) * 100).roundToDouble() / 100 : 0.0;
+
+  double get monthly6m => discountedMonthly(discount6m);
+  double get total6m => enable6m ? ((monthly6m * 6) * 100).roundToDouble() / 100 : 0.0;
 
   void dispose() => priceCtrl.dispose();
 }
@@ -482,6 +567,10 @@ Future<void> showOwnerPlanEditorModal(
         shiftType: _inferShiftType(existing),
         durationHours: _inferDurationHours(existing),
         initialPrice: existing.price1m > 0 ? existing.price1m.toInt().toString() : '',
+        enable3m: existing.has3mPlan,
+        discount3m: existing.has3mPlan ? existing.discountPercentFor('3m') : 10,
+        enable6m: existing.has6mPlan,
+        discount6m: existing.has6mPlan ? existing.discountPercentFor('6m') : 20,
       )
     else
       _ShiftPlanDraft(),
@@ -503,7 +592,13 @@ Future<void> showOwnerPlanEditorModal(
                 .map((p) => p.name.trim().toLowerCase())
                 .toSet();
 
-            final payloads = <({String name, String shiftTiming, double price})>[];
+            final payloads = <({
+              String name,
+              String shiftTiming,
+              double p1,
+              double p3,
+              double p6,
+            })>[];
 
             for (int i = 0; i < drafts.length; i++) {
               final d = drafts[i];
@@ -516,8 +611,8 @@ Future<void> showOwnerPlanEditorModal(
                 setModalState(() => errorMsg = 'Row $rowNum: Please select shift hours (3–24 hrs).');
                 return;
               }
-              final p1 = double.tryParse(d.priceCtrl.text.trim());
-              if (p1 == null || p1 <= 0) {
+              final p1 = d.monthlyBase;
+              if (p1 <= 0) {
                 setModalState(() => errorMsg = 'Row $rowNum: Enter a valid monthly fee in ₹.');
                 return;
               }
@@ -535,7 +630,13 @@ Future<void> showOwnerPlanEditorModal(
                 return;
               }
 
-              payloads.add((name: planName, shiftTiming: shiftTiming, price: p1));
+              payloads.add((
+                name: planName,
+                shiftTiming: shiftTiming,
+                p1: p1,
+                p3: d.total3m,
+                p6: d.total6m,
+              ));
             }
 
             setModalState(() {
@@ -549,7 +650,9 @@ Future<void> showOwnerPlanEditorModal(
                 existing.id,
                 name: item.name,
                 shiftTiming: item.shiftTiming,
-                price1m: item.price,
+                price1m: item.p1,
+                price3m: item.p3,
+                price6m: item.p6,
                 hasLocker: false,
                 hasReservedSeat: true,
               );
@@ -567,7 +670,9 @@ Future<void> showOwnerPlanEditorModal(
                 final res = await ApiService.createOwnerPlan(
                   name: item.name,
                   shiftTiming: item.shiftTiming,
-                  price1m: item.price,
+                  price1m: item.p1,
+                  price3m: item.p3,
+                  price6m: item.p6,
                   hasLocker: false,
                   hasReservedSeat: true,
                 );
@@ -615,7 +720,7 @@ Future<void> showOwnerPlanEditorModal(
                     ],
                   ),
                   const Text(
-                    'Select Shift (Day / Night), Hours (3–24 hrs), and set your monthly seat fee.',
+                    'Select Shift, Hours, Monthly Fee, and optionally enable 3-Month or 6-Month % discounts.',
                     style: TextStyle(fontSize: 11.5, color: AppColors.slate500, height: 1.35),
                   ),
                   const SizedBox(height: 14),
@@ -633,9 +738,23 @@ Future<void> showOwnerPlanEditorModal(
                         drafts[i].durationHours = val;
                         errorMsg = null;
                       }),
-                      onPriceChanged: () {
-                        if (errorMsg != null) setModalState(() => errorMsg = null);
-                      },
+                      onPriceChanged: () => setModalState(() => errorMsg = null),
+                      onToggle3m: (v) => setModalState(() {
+                        drafts[i].enable3m = v;
+                        errorMsg = null;
+                      }),
+                      onDiscount3mChanged: (pct) => setModalState(() {
+                        if (pct != null) drafts[i].discount3m = pct;
+                        errorMsg = null;
+                      }),
+                      onToggle6m: (v) => setModalState(() {
+                        drafts[i].enable6m = v;
+                        errorMsg = null;
+                      }),
+                      onDiscount6mChanged: (pct) => setModalState(() {
+                        if (pct != null) drafts[i].discount6m = pct;
+                        errorMsg = null;
+                      }),
                       onRemove: () => setModalState(() {
                         final removed = drafts.removeAt(i);
                         removed.dispose();
@@ -711,6 +830,10 @@ class _ShiftDraftCard extends StatelessWidget {
   final ValueChanged<String?> onShiftChanged;
   final ValueChanged<String?> onHoursChanged;
   final VoidCallback onPriceChanged;
+  final ValueChanged<bool> onToggle3m;
+  final ValueChanged<int?> onDiscount3mChanged;
+  final ValueChanged<bool> onToggle6m;
+  final ValueChanged<int?> onDiscount6mChanged;
   final VoidCallback onRemove;
 
   const _ShiftDraftCard({
@@ -721,11 +844,17 @@ class _ShiftDraftCard extends StatelessWidget {
     required this.onShiftChanged,
     required this.onHoursChanged,
     required this.onPriceChanged,
+    required this.onToggle3m,
+    required this.onDiscount3mChanged,
+    required this.onToggle6m,
+    required this.onDiscount6mChanged,
     required this.onRemove,
   });
 
   @override
   Widget build(BuildContext context) {
+    final p1 = draft.monthlyBase;
+
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -814,7 +943,7 @@ class _ShiftDraftCard extends StatelessWidget {
             onChanged: (_) => onPriceChanged(),
             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.slate900),
             decoration: InputDecoration(
-              hintText: 'e.g. 199',
+              hintText: 'e.g. 500',
               hintStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppColors.slate400),
               prefixText: '₹ ',
               prefixStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.slate700),
@@ -835,7 +964,212 @@ class _ShiftDraftCard extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 10),
+          _DurationDiscountRow(
+            label: '3 Month Plan',
+            checked: draft.enable3m,
+            discountPercent: draft.discount3m,
+            monthlyBase: p1,
+            months: 3,
+            enabled: enabled,
+            onChecked: onToggle3m,
+            onDiscountChanged: onDiscount3mChanged,
+          ),
+          const SizedBox(height: 8),
+          _DurationDiscountRow(
+            label: '6 Month Plan',
+            checked: draft.enable6m,
+            discountPercent: draft.discount6m,
+            monthlyBase: p1,
+            months: 6,
+            enabled: enabled,
+            onChecked: onToggle6m,
+            onDiscountChanged: onDiscount6mChanged,
+          ),
+          if (p1 > 0) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.indigo50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.indigo200),
+              ),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  _PreviewRateBadge(
+                    title: '1 Month',
+                    value: '${LibraryPlanItem.formatInr(p1)}/mo',
+                  ),
+                  if (draft.enable3m)
+                    _PreviewRateBadge(
+                      title: '3 Month (${draft.discount3m}% off)',
+                      value: '${LibraryPlanItem.formatInr(draft.monthly3m)}/mo · Total ${LibraryPlanItem.formatInr(draft.total3m)}',
+                      highlight: true,
+                    ),
+                  if (draft.enable6m)
+                    _PreviewRateBadge(
+                      title: '6 Month (${draft.discount6m}% off)',
+                      value: '${LibraryPlanItem.formatInr(draft.monthly6m)}/mo · Total ${LibraryPlanItem.formatInr(draft.total6m)}',
+                      highlight: true,
+                    ),
+                ],
+              ),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+}
+
+class _DurationDiscountRow extends StatelessWidget {
+  final String label;
+  final bool checked;
+  final int discountPercent;
+  final double monthlyBase;
+  final int months;
+  final bool enabled;
+  final ValueChanged<bool> onChecked;
+  final ValueChanged<int?> onDiscountChanged;
+
+  const _DurationDiscountRow({
+    required this.label,
+    required this.checked,
+    required this.discountPercent,
+    required this.monthlyBase,
+    required this.months,
+    required this.enabled,
+    required this.onChecked,
+    required this.onDiscountChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final options = <int>{...ownerPlanDiscountOptions, discountPercent}.toList()..sort();
+    final discountedMonthly =
+        monthlyBase > 0 ? ((monthlyBase * (100 - discountPercent) / 100) * 100).roundToDouble() / 100 : 0.0;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: checked ? AppColors.primary : AppColors.slate200),
+      ),
+      child: Row(
+        children: [
+          Checkbox(
+            value: checked,
+            onChanged: enabled ? (v) => onChecked(v == true) : null,
+            activeColor: AppColors.primary,
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          Expanded(
+            child: InkWell(
+              onTap: enabled ? () => onChecked(!checked) : null,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: checked ? AppColors.slate900 : AppColors.slate600,
+                    ),
+                  ),
+                  if (checked && monthlyBase > 0)
+                    Text(
+                      '${LibraryPlanItem.formatInr(discountedMonthly)}/mo (Total ${LibraryPlanItem.formatInr(discountedMonthly * months)})',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.emerald700,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: checked ? AppColors.primaryLight : AppColors.slate100,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<int>(
+                value: discountPercent,
+                isDense: true,
+                icon: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 16,
+                  color: checked ? AppColors.primary : AppColors.slate400,
+                ),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                  color: checked ? AppColors.primary : AppColors.slate500,
+                ),
+                items: options
+                    .map((pct) => DropdownMenuItem<int>(
+                          value: pct,
+                          child: Text('$pct% off'),
+                        ))
+                    .toList(),
+                onChanged: (enabled && checked) ? onDiscountChanged : null,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PreviewRateBadge extends StatelessWidget {
+  final String title;
+  final String value;
+  final bool highlight;
+
+  const _PreviewRateBadge({
+    required this.title,
+    required this.value,
+    this.highlight = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: highlight ? AppColors.emerald200 : AppColors.indigo200),
+      ),
+      child: RichText(
+        text: TextSpan(
+          children: [
+            TextSpan(
+              text: '$title: ',
+              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.slate600),
+            ),
+            TextSpan(
+              text: value,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w900,
+                color: highlight ? AppColors.emerald700 : AppColors.primary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
