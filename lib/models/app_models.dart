@@ -72,6 +72,7 @@ class MemberInfo {
   final String paymentStatus; // 'PAID', 'DUE'
   final String? lastCollectionDate;
   final num? lastCollectedAmount;
+  final bool removalPending;
 
   const MemberInfo({
     this.id,
@@ -93,6 +94,7 @@ class MemberInfo {
     this.paymentStatus = 'PAID',
     this.lastCollectionDate,
     this.lastCollectedAmount,
+    this.removalPending = false,
   });
 
   factory MemberInfo.fromJson(Map<String, dynamic> json) {
@@ -121,6 +123,7 @@ class MemberInfo {
       paymentStatus: payStatus,
       lastCollectionDate: json['lastCollectionDate']?.toString(),
       lastCollectedAmount: json['lastCollectedAmount'] != null ? num.tryParse(json['lastCollectedAmount'].toString()) : null,
+      removalPending: json['removalPending'] == true,
     );
   }
 }

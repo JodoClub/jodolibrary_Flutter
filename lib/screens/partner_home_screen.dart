@@ -2921,6 +2921,30 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                         ],
                                       ),
                                     ),
+                                  if (m.removalPending)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.orange50,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: AppColors.orange200),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.hourglass_top_rounded, size: 11, color: AppColors.orange600),
+                                          SizedBox(width: 4),
+                                          Text(
+                                            'Removal Pending Acceptance',
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.orange700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                 ],
                               ),
 
@@ -3049,30 +3073,40 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                   ),
                                   const SizedBox(width: 8),
 
-                                  // Direct Remove Button
+                                  // Direct Remove Button (or Pending Student Acceptance state)
                                   Expanded(
                                     child: InkWell(
-                                      onTap: m.studentId != null ? () => _confirmRemoveMember(m) : null,
+                                      onTap: (!m.removalPending && m.studentId != null)
+                                          ? () => _confirmRemoveMember(m)
+                                          : null,
                                       borderRadius: BorderRadius.circular(10),
                                       child: Container(
                                         padding: const EdgeInsets.symmetric(vertical: 8),
                                         decoration: BoxDecoration(
-                                          color: const Color(0xFFFEF2F2),
+                                          color: m.removalPending ? AppColors.orange50 : const Color(0xFFFEF2F2),
                                           borderRadius: BorderRadius.circular(10),
-                                          border: Border.all(color: const Color(0xFFFECACA)),
+                                          border: Border.all(
+                                            color: m.removalPending ? AppColors.orange200 : const Color(0xFFFECACA),
+                                          ),
                                         ),
                                         alignment: Alignment.center,
-                                        child: const Row(
+                                        child: Row(
                                           mainAxisAlignment: MainAxisAlignment.center,
                                           children: [
-                                            Icon(Icons.delete_outline_rounded, size: 13, color: Colors.red),
-                                            SizedBox(width: 4),
+                                            Icon(
+                                              m.removalPending
+                                                  ? Icons.hourglass_top_rounded
+                                                  : Icons.delete_outline_rounded,
+                                              size: 13,
+                                              color: m.removalPending ? AppColors.orange600 : Colors.red,
+                                            ),
+                                            const SizedBox(width: 4),
                                             Text(
-                                              'Remove',
+                                              m.removalPending ? 'Pending' : 'Remove',
                                               style: TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.w800,
-                                                color: Colors.red,
+                                                color: m.removalPending ? AppColors.orange700 : Colors.red,
                                               ),
                                             ),
                                           ],
@@ -3206,13 +3240,25 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                           ),
                                         ),
                                         const PopupMenuDivider(),
-                                        const PopupMenuItem(
+                                        PopupMenuItem(
                                           value: 'REMOVE',
+                                          enabled: !m.removalPending,
                                           child: Row(
                                             children: [
-                                              Icon(Icons.delete_forever_rounded, size: 16, color: Colors.red),
-                                              SizedBox(width: 8),
-                                              Text('Remove Member', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.red)),
+                                              Icon(
+                                                m.removalPending ? Icons.hourglass_top_rounded : Icons.delete_forever_rounded,
+                                                size: 16,
+                                                color: m.removalPending ? AppColors.orange600 : Colors.red,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                m.removalPending ? 'Removal Pending' : 'Request Removal',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: m.removalPending ? AppColors.orange700 : Colors.red,
+                                                ),
+                                              ),
                                             ],
                                           ),
                                         ),
@@ -5268,13 +5314,13 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Row(
           children: [
-            Icon(Icons.warning_amber_rounded, color: Colors.red),
+            Icon(Icons.person_remove_rounded, color: AppColors.orange600),
             SizedBox(width: 8),
-            Text('Remove Member?'),
+            Expanded(child: Text('Send Removal Request?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900))),
           ],
         ),
         content: Text(
-          'Are you sure you want to remove ${m.name} from the library?\n\nThis will vacate their allotted seat (${m.seat}) and cancel their active membership and booking.',
+          'Send a membership removal request to ${m.name} (${m.seat})?\n\nOnce the student accepts this request in their app, their active membership will be cancelled and seat vacated.',
           style: const TextStyle(fontSize: 13, height: 1.4),
         ),
         actions: [
@@ -5289,7 +5335,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            child: const Text('Remove Member', style: TextStyle(fontWeight: FontWeight.w800)),
+            child: const Text('Send Removal Request', style: TextStyle(fontWeight: FontWeight.w800)),
           ),
         ],
       ),
@@ -5301,7 +5347,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(res.message ?? 'Member removed and seat vacated successfully'),
+              content: Text(res.message ?? 'Removal request sent to student'),
               backgroundColor: AppColors.emerald500,
             ),
           );
@@ -5313,7 +5359,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(res.message ?? 'Failed to remove member'),
+              content: Text(res.message ?? 'Failed to send removal request'),
               backgroundColor: Colors.red,
             ),
           );

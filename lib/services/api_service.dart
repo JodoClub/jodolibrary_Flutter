@@ -1239,6 +1239,79 @@ class ApiService {
     }
   }
 
+  /// Get pending owner-initiated removal requests sent to the student
+  static Future<ApiResponse<List<dynamic>>> getStudentRemovalRequests() async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/student/memberships/removal-requests');
+      final response = await _client
+          .get(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+
+      if (response.statusCode == 200) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return ApiResponse(success: true, data: list);
+      } else {
+        final json = jsonDecode(response.body) as Map<String, dynamic>;
+        return ApiResponse(success: false, message: json['message']?.toString());
+      }
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Student accepts library owner's removal request and vacates seat
+  static Future<ApiResponse<Map<String, dynamic>>> acceptRemovalRequest(String requestId) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/student/memberships/removal-requests/$requestId/accept');
+      final response = await _client
+          .post(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(success: true, data: json);
+      } else {
+        return ApiResponse(
+          success: false,
+          code: json['code'] as String?,
+          message: json['message']?.toString() ?? 'Failed to accept removal request',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
+  /// Student declines library owner's removal request
+  static Future<ApiResponse<Map<String, dynamic>>> rejectRemovalRequest(String requestId, {String? reason}) async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/student/memberships/removal-requests/$requestId/reject');
+      final response = await _client
+          .post(
+            uri,
+            headers: _buildHeaders(token: token),
+            body: jsonEncode({if (reason != null) 'reason': reason}),
+          )
+          .timeout(_timeout);
+
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(success: true, data: json);
+      } else {
+        return ApiResponse(
+          success: false,
+          code: json['code'] as String?,
+          message: json['message']?.toString() ?? 'Failed to decline removal request',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
   /// Reject an admission request
   static Future<ApiResponse<Map<String, dynamic>>> rejectAdmissionRequest(String requestId, {String? reason}) async {
     try {
@@ -2526,6 +2599,29 @@ class ApiService {
     await AuthStorage.clearSession();
   }
 
+  /// Check if authenticated user is eligible to delete their account (GET /auth/delete-account/eligibility)
+  static Future<ApiResponse<Map<String, dynamic>>> checkDeleteAccountEligibility() async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/auth/delete-account/eligibility');
+      final response = await _client
+          .get(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(success: true, data: json);
+      }
+      return ApiResponse(
+        success: false,
+        code: json['code'] as String?,
+        data: json,
+        message: json['message']?.toString() ?? 'Could not check account deletion eligibility.',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
   /// Permanently delete authenticated user account with mandatory reason (POST /auth/delete-account)
   static Future<ApiResponse<Map<String, dynamic>>> deleteAccount({
     required String reason,
@@ -2563,6 +2659,7 @@ class ApiService {
       return ApiResponse(
         success: false,
         code: json['code'] as String?,
+        data: json,
         message: json['message']?.toString() ?? 'Could not delete account.',
       );
     } catch (e) {

@@ -81,6 +81,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
 
   // Real Pending Admission Requests & Bookings State
   List<Map<String, dynamic>> _pendingAdmissionRequests = [];
+  List<Map<String, dynamic>> _pendingRemovalRequests = [];
   List<Map<String, dynamic>> _membershipHistory = [];
   bool _loadingPendingRequests = false;
   Map<String, dynamic>? _activeMembershipData;
@@ -184,6 +185,18 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
     } catch (_) {}
 
     try {
+      final remRes = await ApiService.getStudentRemovalRequests();
+      if (remRes.success && remRes.data != null && mounted) {
+        setState(() {
+          _pendingRemovalRequests = remRes.data!
+              .where((r) => r is Map<String, dynamic> && r['status'] == 'PENDING')
+              .map((r) => r as Map<String, dynamic>)
+              .toList();
+        });
+      }
+    } catch (_) {}
+
+    try {
       final histRes = await ApiService.getStudentMembershipHistory();
       if (histRes.success && histRes.data != null && mounted) {
         setState(() {
@@ -254,6 +267,66 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
     final res = await ApiService.rejectAdmissionRequest(requestId, reason: 'Declined by student');
     if (res.success) {
       _showToast('Request Declined', 'Admission offer was declined.');
+      await _loadStudentRequestsAndBookings();
+    } else {
+      _showToast('Failed to Decline', res.message ?? 'Please try again');
+    }
+  }
+
+  Future<void> _acceptRemovalRequest(String requestId, String libraryName) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dlgCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.logout_rounded, color: AppColors.rose600),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Accept Membership Removal?',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Accept the removal request from $libraryName?\n\nYour allotted seat will be vacated and your active membership will end. You will then be able to join another library or delete your account.',
+          style: const TextStyle(fontSize: 13, height: 1.45, color: AppColors.slate700),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dlgCtx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dlgCtx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.rose600,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text('Accept & Leave', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+
+    final res = await ApiService.acceptRemovalRequest(requestId);
+    if (res.success) {
+      _showToast('Membership Removed', res.data?['message']?.toString() ?? 'You have left $libraryName.');
+      await _loadStudentRequestsAndBookings();
+      await _loadStudentProfileData();
+    } else {
+      _showToast('Failed to Remove Membership', res.message ?? 'Please try again');
+    }
+  }
+
+  Future<void> _rejectRemovalRequest(String requestId) async {
+    final res = await ApiService.rejectRemovalRequest(requestId, reason: 'Declined by student');
+    if (res.success) {
+      _showToast('Removal Declined', 'You declined the membership removal request.');
       await _loadStudentRequestsAndBookings();
     } else {
       _showToast('Failed to Decline', res.message ?? 'Please try again');
@@ -1591,6 +1664,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // SECTION 1.4: PENDING MEMBERSHIP REMOVAL REQUESTS (IF ANY)
+              _buildPendingRemovalRequestsCard(),
+
               // SECTION 1.5: PENDING ADMISSION OFFERS (IF ANY)
               _buildPendingAdmissionRequestsCard(),
 
@@ -1611,6 +1687,140 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
             ],
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildPendingRemovalRequestsCard() {
+    if (_pendingRemovalRequests.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final req in _pendingRemovalRequests) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  AppColors.rose50,
+                  Colors.white,
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: AppColors.rose200, width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.rose600.withValues(alpha: 0.08),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.rose600,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.person_remove_rounded, size: 12, color: Colors.white),
+                      SizedBox(width: 4),
+                      Text(
+                        'MEMBERSHIP REMOVAL REQUEST',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  req['libraryName']?.toString() ?? 'Library',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.slate900,
+                  ),
+                ),
+                if (req['seatLabel'] != null && req['seatLabel'].toString().isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Seat: ${req['seatLabel']}',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.indigo600),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                const Text(
+                  'The library owner sent a request to remove your membership. Accept below to vacate your seat and leave the library.',
+                  style: TextStyle(fontSize: 12, height: 1.4, color: AppColors.slate700, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: ElevatedButton.icon(
+                        onPressed: () => _acceptRemovalRequest(
+                          req['requestId']?.toString() ?? '',
+                          req['libraryName']?.toString() ?? 'this library',
+                        ),
+                        icon: const Icon(Icons.check_circle_rounded, size: 16, color: Colors.white),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Accept & Leave',
+                            maxLines: 1,
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.white),
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.rose600,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _rejectRemovalRequest(req['requestId']?.toString() ?? ''),
+                        icon: const Icon(Icons.close_rounded, size: 15, color: AppColors.slate600),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Decline',
+                            maxLines: 1,
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.slate700),
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: AppColors.slate300),
+                          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
