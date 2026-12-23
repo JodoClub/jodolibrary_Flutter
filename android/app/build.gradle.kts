@@ -87,3 +87,22 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
+
+// Automatically mirror release AAB to local Play Store release folder when present
+afterEvaluate {
+    tasks.named("bundleRelease").configure {
+        doLast {
+            val playStoreAabDir = file("E:/1. Jodo_library/playstore setup/.aab file")
+            if (playStoreAabDir.exists() && playStoreAabDir.isDirectory) {
+                val sourceAab = layout.buildDirectory.file("outputs/bundle/release/app-release.aab").get().asFile
+                if (sourceAab.exists()) {
+                    val vName = android.defaultConfig.versionName ?: "1.0.0"
+                    val vCode = android.defaultConfig.versionCode ?: 1
+                    val dest = File(playStoreAabDir, "jodolibrary-v${vName}+${vCode}.aab")
+                    sourceAab.copyTo(dest, overwrite = true)
+                    println("Copied release AAB to: ${dest.absolutePath}")
+                }
+            }
+        }
+    }
+}
