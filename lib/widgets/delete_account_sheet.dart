@@ -489,7 +489,7 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
     final ownerPhone = info['ownerPhone']?.toString() ?? '';
     final activeMembers = (info['activeMemberCount'] as num?)?.toInt() ?? 0;
     final adminEmail = info['adminEmail']?.toString() ?? 'support@jodolibrary.in';
-    final adminPhone = info['adminPhone']?.toString() ?? '+918171683939';
+    final adminPhone = info['adminPhone']?.toString() ?? '+917764827252';
     final adminUrl = info['adminContactUrl']?.toString() ?? 'https://www.jodolibrary.in';
     final message = info['message']?.toString() ??
         (isStudentBlocked
