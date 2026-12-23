@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:jodo_library/models/library_business_model.dart';
 import 'package:jodo_library/models/library_plan.dart';
 import 'package:jodo_library/screens/library_details_screen.dart';
+import 'package:jodo_library/widgets/whatsapp_icon.dart';
 
 void main() {
   testWidgets('LibraryDetailsScreen shows Request Seat CTA and opens seat request sheet', (tester) async {
@@ -72,8 +74,8 @@ void main() {
     await tester.tap(find.text('Any Available Desk (Owner assigns)'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Seat #1 (Vacant)'), findsWidgets);
-    expect(find.text('Seat #2 (Vacant)'), findsNothing);
+    expect(find.text('Seat 1 (Vacant)'), findsWidgets);
+    expect(find.text('Seat 2 (Vacant)'), findsNothing);
   });
 
   testWidgets('LibraryDetailsScreen hides disabled 6M and shows discounted 3M rate in student view & modal', (tester) async {
@@ -123,6 +125,10 @@ void main() {
 
     expect(find.text('1M: ₹500/mo'), findsOneWidget);
     expect(find.text('3M: ₹250/mo (-50%)'), findsOneWidget);
+    expect(find.byType(WhatsAppIcon), findsWidgets);
+    expect(find.byIcon(Icons.chat_bubble_rounded), findsNothing);
+    expect(find.byIcon(Icons.chat_bubble_outline_rounded), findsNothing);
+    expect(find.text('Operating Hours & Schedule'), findsNothing);
 
     await tester.tap(find.text('Request Seat'));
     await tester.pump();
@@ -132,5 +138,36 @@ void main() {
     expect(find.text('3 Months'), findsOneWidget);
     expect(find.text('6 Months'), findsNothing);
     expect(find.text('₹250/mo (-50%)'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.close_rounded).last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    String? copiedText;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copiedText = (call.arguments as Map?)?['text']?.toString();
+        }
+        return null;
+      },
+    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+    await tester.ensureVisible(find.text('Share'));
+    await tester.pump();
+    await tester.tap(find.text('Share'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Share Library'), findsOneWidget);
+
+    await tester.tap(find.text('Copy Details'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(copiedText, isNotNull);
+    expect(copiedText!, contains('https://www.jodolibrary.in'));
+    expect(copiedText!, isNot(contains('jodolibrary.com')));
+    expect('Address:'.allMatches(copiedText!).length, 1);
   });
 }

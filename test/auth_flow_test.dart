@@ -109,6 +109,22 @@ void main() {
     expect(find.text('Select date of birth'), findsOneWidget);
     expect(find.text('UPSC'), findsNothing);
     expect(find.text('15 May 2002'), findsNothing);
+    expect(find.text('Your Address (for Near Me Libraries)'), findsOneWidget);
+    expect(find.text('Auto-Detect My Location'), findsOneWidget);
+    expect(find.text('Current Address / Area *'), findsOneWidget);
+    expect(find.text('City / Town *'), findsOneWidget);
+    expect(find.text('PIN Code *'), findsOneWidget);
+    expect(find.text('Select State'), findsOneWidget);
+  });
+
+  test('SeatInfo formats default A-1 style and custom Alt seat labels', () {
+    final defaultSeat = SeatInfo.fromJson({'seatNumber': 1, 'label': 'Seat #A-1', 'status': 'available'});
+    expect(defaultSeat.displayLabel, 'Seat #A-1');
+    expect(defaultSeat.shortLabel, 'A-1');
+
+    final customSeat = SeatInfo.fromJson({'seatNumber': 1, 'label': 'VIP-Corner', 'status': 'occupied'});
+    expect(customSeat.displayLabel, 'VIP-Corner');
+    expect(customSeat.shortLabel, 'VIP-Corner');
   });
 
   testWidgets('OwnerSetupScreen starts with empty opening date and no prefilled library details', (tester) async {

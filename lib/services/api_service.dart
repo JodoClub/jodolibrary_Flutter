@@ -340,6 +340,12 @@ class ApiService {
     required String gender,
     String? mobile,
     String? password,
+    String? address,
+    String? city,
+    String? state,
+    String? pincode,
+    double? latitude,
+    double? longitude,
   }) async {
     try {
       final token = await AuthStorage.getToken();
@@ -351,6 +357,12 @@ class ApiService {
         'gender': gender,
         if (mobile != null && mobile.trim().isNotEmpty) 'mobile': mobile.trim().replaceAll(RegExp(r'\D'), ''),
         if (password != null && password.isNotEmpty) 'password': password,
+        if (address != null && address.trim().isNotEmpty) 'address': address.trim(),
+        if (city != null && city.trim().isNotEmpty) 'city': city.trim(),
+        if (state != null && state.trim().isNotEmpty) 'state': state.trim(),
+        if (pincode != null && pincode.trim().isNotEmpty) 'pincode': pincode.trim().replaceAll(RegExp(r'\D'), ''),
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
       });
 
       final response = await _client
@@ -549,6 +561,12 @@ class ApiService {
     required String gender,
     String? mobile,
     String? avatarUrl,
+    String? address,
+    String? city,
+    String? state,
+    String? pincode,
+    double? latitude,
+    double? longitude,
   }) async {
     try {
       final token = await AuthStorage.getToken();
@@ -573,6 +591,12 @@ class ApiService {
         if (cleanMobile != null && cleanMobile.length == 10) 'mobile': cleanMobile,
         if (cleanMobile != null && cleanMobile.length == 10) 'countryCode': '+91',
         if (avatarUrl != null && avatarUrl.trim().isNotEmpty) 'avatarUrl': avatarUrl.trim(),
+        if (address != null && address.trim().isNotEmpty) 'address': address.trim(),
+        if (city != null && city.trim().isNotEmpty) 'city': city.trim(),
+        if (state != null && state.trim().isNotEmpty) 'state': state.trim(),
+        if (pincode != null && pincode.trim().isNotEmpty) 'pincode': pincode.trim().replaceAll(RegExp(r'\D'), ''),
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
       });
 
       final response = await _client
@@ -587,6 +611,12 @@ class ApiService {
           emergencyContact: cleanEmergency ?? emergencyContact ?? '',
           gender: gender,
           avatarUrl: avatarUrl,
+          address: address,
+          city: city,
+          state: state,
+          pincode: pincode,
+          latitude: latitude,
+          longitude: longitude,
         );
         return ApiResponse(success: true, data: json);
       } else {
@@ -916,6 +946,7 @@ class ApiService {
     String? mobile,
     String? fullName,
     required String assignedSeat,
+    String? seatLabel,
     String? planName,
     String? shiftTiming,
     required double monthlyFee,
@@ -929,6 +960,7 @@ class ApiService {
         if (mobile != null && mobile.isNotEmpty) 'mobile': mobile.replaceAll(RegExp(r'\D'), ''),
         if (fullName != null && fullName.isNotEmpty) 'fullName': fullName.trim(),
         'assignedSeat': assignedSeat,
+        if (seatLabel != null && seatLabel.trim().isNotEmpty) 'seatLabel': seatLabel.trim(),
         'planName': planName ?? 'Monthly Seat',
         'shiftTiming': shiftTiming ?? 'Full Day (8:00 AM - 8:00 PM)',
         'monthlyFee': monthlyFee,
@@ -1087,6 +1119,7 @@ class ApiService {
     required String studentId,
     required int newSeatNumber,
     String? shiftTiming,
+    String? seatLabel,
   }) async {
     try {
       final token = await AuthStorage.getToken();
@@ -1094,6 +1127,7 @@ class ApiService {
       final body = jsonEncode({
         'newSeatNumber': newSeatNumber,
         if (shiftTiming != null && shiftTiming.isNotEmpty) 'shiftTiming': shiftTiming,
+        if (seatLabel != null && seatLabel.trim().isNotEmpty) 'seatLabel': seatLabel.trim(),
       });
       final response = await _client
           .post(uri, headers: _buildHeaders(token: token), body: body)
@@ -2408,6 +2442,7 @@ class ApiService {
     String requestId, {
     String? assignedSeat,
     String? lockerNumber,
+    String? seatLabel,
   }) async {
     try {
       final token = await AuthStorage.getToken();
@@ -2419,6 +2454,7 @@ class ApiService {
             body: jsonEncode({
               if (assignedSeat != null && assignedSeat.isNotEmpty) 'assignedSeat': assignedSeat,
               if (lockerNumber != null && lockerNumber.isNotEmpty) 'lockerNumber': lockerNumber,
+              if (seatLabel != null && seatLabel.trim().isNotEmpty) 'seatLabel': seatLabel.trim(),
             }),
           )
           .timeout(_timeout);

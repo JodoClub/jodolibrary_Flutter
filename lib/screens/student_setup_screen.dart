@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
+import '../services/location_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/indian_states.dart';
 import '../utils/password_helper.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/custom_button.dart';
@@ -25,6 +27,9 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
   final TextEditingController _fullNameController = TextEditingController();
   final TextEditingController _mobileController = TextEditingController();
   final TextEditingController _emergencyContactController = TextEditingController();
+  final TextEditingController _addressController = TextEditingController();
+  final TextEditingController _cityController = TextEditingController();
+  final TextEditingController _pincodeController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController = TextEditingController();
   bool _hasExistingPhone = false;
@@ -34,9 +39,13 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
   String? _verifiedMobileValue;
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
+  bool _isDetectingLocation = false;
 
   String? _selectedExam;
   String? _selectedGender;
+  String? _selectedState;
+  double? _detectedLat;
+  double? _detectedLng;
   DateTime? _dob;
   bool _isLoading = false;
 
@@ -46,6 +55,10 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
   String? _dobError;
   String? _emergencyError;
   String? _genderError;
+  String? _addressError;
+  String? _cityError;
+  String? _pincodeError;
+  String? _stateError;
   String? _passwordError;
   String? _confirmPasswordError;
 
@@ -89,9 +102,72 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
     _fullNameController.dispose();
     _mobileController.dispose();
     _emergencyContactController.dispose();
+    _addressController.dispose();
+    _cityController.dispose();
+    _pincodeController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _autoDetectLocation() async {
+    if (_isDetectingLocation) return;
+    setState(() => _isDetectingLocation = true);
+    try {
+      final place = await LocationService.getCurrentPlace(promptIfNeeded: true);
+      if (!mounted) return;
+      setState(() {
+        _isDetectingLocation = false;
+        if (place != null) {
+          _detectedLat = place.latitude;
+          _detectedLng = place.longitude;
+          final parts = <String>[
+            if (place.area != null && place.area!.trim().isNotEmpty) place.area!.trim(),
+            if (place.district != null && place.district!.trim().isNotEmpty && place.district != place.city)
+              place.district!.trim(),
+          ];
+          if (parts.isNotEmpty && _addressController.text.trim().isEmpty) {
+            _addressController.text = parts.join(', ');
+            _addressError = null;
+          }
+          if (place.city != null && place.city!.trim().isNotEmpty) {
+            _cityController.text = place.city!.trim();
+            _cityError = null;
+          }
+          if (place.pincode != null && place.pincode!.trim().isNotEmpty) {
+            _pincodeController.text = place.pincode!.trim();
+            _pincodeError = null;
+          }
+          if (place.state != null && place.state!.trim().isNotEmpty) {
+            final normalized = IndianStates.normalize(place.state);
+            if (normalized != null && IndianStates.all.contains(normalized)) {
+              _selectedState = normalized;
+              _stateError = null;
+            }
+          }
+        }
+      });
+      if (!mounted) return;
+      if (place != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              place.city != null ? 'Location detected (${place.city})!' : 'Location coordinates captured!',
+            ),
+            backgroundColor: AppColors.secondary,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not detect GPS location. Please enter your address below.'),
+            backgroundColor: AppColors.orange600,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isDetectingLocation = false);
+    }
   }
 
   Future<void> _verifyMobileAvailability(String phone) async {
@@ -191,6 +267,44 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
         _genderError = null;
       }
 
+      // 5. Address & Location Validation (for Near Me library discovery)
+      final addr = _addressController.text.trim();
+      final city = _cityController.text.trim();
+      final pin = _pincodeController.text.trim();
+      if (addr.isEmpty) {
+        _addressError = 'Address / locality is required';
+        isValid = false;
+      } else if (addr.length < 3) {
+        _addressError = 'Please enter a valid address or locality';
+        isValid = false;
+      } else {
+        _addressError = null;
+      }
+
+      if (city.isEmpty) {
+        _cityError = 'City / town is required';
+        isValid = false;
+      } else {
+        _cityError = null;
+      }
+
+      if (pin.isEmpty) {
+        _pincodeError = '6-digit PIN code is required';
+        isValid = false;
+      } else if (!RegExp(r'^\d{6}$').hasMatch(pin)) {
+        _pincodeError = 'Enter a valid 6-digit PIN code';
+        isValid = false;
+      } else {
+        _pincodeError = null;
+      }
+
+      if (_selectedState == null || _selectedState!.trim().isEmpty) {
+        _stateError = 'Please select your state';
+        isValid = false;
+      } else {
+        _stateError = null;
+      }
+
       // 4. Mandatory Strong Password Validation
       if (!_hasExistingPassword) {
         final pwdErr = PasswordHelper.validateStrongPassword(_passwordController.text);
@@ -229,6 +343,9 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
 
     final name = _fullNameController.text.trim();
     final emergency = _emergencyContactController.text.trim();
+    final address = _addressController.text.trim();
+    final city = _cityController.text.trim();
+    final pincode = _pincodeController.text.trim();
 
     setState(() => _isLoading = true);
 
@@ -240,6 +357,12 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
         gender: _selectedGender!,
         mobile: _hasExistingPhone ? null : _mobileController.text.trim(),
         password: _hasExistingPassword ? null : _passwordController.text,
+        address: address,
+        city: city,
+        state: _selectedState,
+        pincode: pincode,
+        latitude: _detectedLat,
+        longitude: _detectedLng,
       );
 
       if (!mounted) return;
@@ -255,6 +378,12 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
           emergencyContact: emergency,
           gender: _selectedGender!,
           studentCode: res.data?['studentCode']?.toString(),
+          address: address,
+          city: city,
+          state: _selectedState,
+          pincode: pincode,
+          latitude: _detectedLat,
+          longitude: _detectedLng,
         );
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -456,6 +585,124 @@ class _StudentSetupScreenState extends State<StudentSetupScreen> {
                         onChanged: (val) => setState(() {
                           _selectedGender = val;
                           _genderError = null;
+                        }),
+                      ),
+
+                      const SizedBox(height: 18),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryLight.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.indigo100),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(Icons.near_me_rounded, size: 17, color: AppColors.primary),
+                                SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'Your Address (for Near Me Libraries)',
+                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.slate900),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Used to automatically discover study libraries near you.',
+                              style: TextStyle(fontSize: 11.5, color: AppColors.slate600),
+                            ),
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: _isDetectingLocation ? null : _autoDetectLocation,
+                                icon: _isDetectingLocation
+                                    ? const SizedBox(
+                                        width: 15,
+                                        height: 15,
+                                        child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                                      )
+                                    : const Icon(Icons.my_location_rounded, size: 16, color: AppColors.primary),
+                                label: Text(
+                                  _isDetectingLocation ? 'Detecting Location...' : 'Auto-Detect My Location',
+                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.primary),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  side: const BorderSide(color: AppColors.primary),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      FormFieldWidget(
+                        controller: _addressController,
+                        label: 'Current Address / Area *',
+                        placeholder: 'e.g. Boring Road, Near Sai Mandir',
+                        textInputAction: TextInputAction.next,
+                        errorText: _addressError,
+                        onChanged: (_) {
+                          if (_addressError != null) setState(() => _addressError = null);
+                        },
+                      ),
+                      const SizedBox(height: 14),
+
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: FormFieldWidget(
+                              controller: _cityController,
+                              label: 'City / Town *',
+                              placeholder: 'e.g. Patna',
+                              textInputAction: TextInputAction.next,
+                              errorText: _cityError,
+                              onChanged: (_) {
+                                if (_cityError != null) setState(() => _cityError = null);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FormFieldWidget(
+                              controller: _pincodeController,
+                              label: 'PIN Code *',
+                              placeholder: 'e.g. 800001',
+                              keyboardType: TextInputType.number,
+                              textInputAction: TextInputAction.next,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(6),
+                              ],
+                              errorText: _pincodeError,
+                              onChanged: (_) {
+                                if (_pincodeError != null) setState(() => _pincodeError = null);
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+
+                      DropdownFieldWidget(
+                        label: 'State *',
+                        hint: 'Select State',
+                        value: (_selectedState != null && IndianStates.all.contains(_selectedState)) ? _selectedState : null,
+                        items: IndianStates.all,
+                        errorText: _stateError,
+                        onChanged: (val) => setState(() {
+                          _selectedState = val;
+                          _stateError = null;
                         }),
                       ),
 

@@ -22,6 +22,12 @@ class AuthStorage {
   static const String _keyGender = 'jodo_gender';
   static const String _keyStudentCode = 'jodo_student_code';
   static const String _keyDob = 'jodo_dob';
+  static const String _keyStudentAddress = 'jodo_student_address';
+  static const String _keyStudentCity = 'jodo_student_city';
+  static const String _keyStudentState = 'jodo_student_state';
+  static const String _keyStudentPincode = 'jodo_student_pincode';
+  static const String _keyStudentLat = 'jodo_student_lat';
+  static const String _keyStudentLng = 'jodo_student_lng';
   static const String _keyOwnerPhoto = 'jodo_owner_photo';
   static const String _keyStudentPhoto = 'jodo_student_photo';
   static const String _keyFcmToken = 'jodo_fcm_token';
@@ -35,6 +41,7 @@ class AuthStorage {
     _keyToken,
     _keyPhone,
     _keyAddress,
+    _keyStudentAddress,
     _keyEmergencyContact,
     _keyGender,
     _keyDob,
@@ -147,6 +154,12 @@ class AuthStorage {
     String? studentCode,
     String? dob,
     String? avatarUrl,
+    String? address,
+    String? city,
+    String? state,
+    String? pincode,
+    double? latitude,
+    double? longitude,
   }) async {
     await _setString(_keyUserName, fullName);
     await _setString(_keyExamCategory, examCategory);
@@ -155,6 +168,12 @@ class AuthStorage {
     if (studentCode != null) await _setString(_keyStudentCode, studentCode);
     if (dob != null) await _setString(_keyDob, dob);
     if (avatarUrl != null) await _setString(_keyStudentPhoto, avatarUrl);
+    if (address != null) await _setString(_keyStudentAddress, address);
+    if (city != null) await _setString(_keyStudentCity, city);
+    if (state != null) await _setString(_keyStudentState, state);
+    if (pincode != null) await _setString(_keyStudentPincode, pincode);
+    if (latitude != null) await _setString(_keyStudentLat, latitude.toString());
+    if (longitude != null) await _setString(_keyStudentLng, longitude.toString());
   }
 
   static Future<Map<String, dynamic>> getStoredProfile() async {
@@ -171,6 +190,12 @@ class AuthStorage {
       'gender': await _getString(_keyGender),
       'studentCode': await _getString(_keyStudentCode),
       'dob': await _getString(_keyDob),
+      'studentAddress': await _getString(_keyStudentAddress),
+      'studentCity': await _getString(_keyStudentCity),
+      'studentState': await _getString(_keyStudentState),
+      'studentPincode': await _getString(_keyStudentPincode),
+      'studentLat': double.tryParse(await _getString(_keyStudentLat) ?? ''),
+      'studentLng': double.tryParse(await _getString(_keyStudentLng) ?? ''),
       'ownerPhoto': await _getString(_keyOwnerPhoto),
       'avatarUrl': await _getString(_keyStudentPhoto),
       'studentPhoto': await _getString(_keyStudentPhoto),

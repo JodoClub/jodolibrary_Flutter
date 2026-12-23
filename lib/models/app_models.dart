@@ -127,6 +127,7 @@ class MemberInfo {
 
 class SeatInfo {
   final int number;
+  final String label;
   final String student;
   final String plan;
   final String status;
@@ -136,6 +137,7 @@ class SeatInfo {
 
   const SeatInfo({
     required this.number,
+    this.label = '',
     required this.student,
     required this.plan,
     required this.status,
@@ -143,6 +145,24 @@ class SeatInfo {
     required this.validTill,
     this.shiftTiming,
   });
+
+  /// Full display label (e.g. "A-1", "Seat #A-1", or owner custom label).
+  String get displayLabel {
+    final trimmed = label.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    final letter = String.fromCharCode(65 + (((number - 1) ~/ 12) % 26));
+    return 'Seat #$letter-$number';
+  }
+
+  /// Compact badge label for floor-map cards (e.g. "A-1" or custom label).
+  String get shortLabel {
+    final trimmed = label.trim();
+    if (trimmed.isEmpty) {
+      final letter = String.fromCharCode(65 + (((number - 1) ~/ 12) % 26));
+      return '$letter-$number';
+    }
+    return trimmed.replaceFirst(RegExp(r'^Seat\s*#\s*', caseSensitive: false), '');
+  }
 
   factory SeatInfo.fromJson(Map<String, dynamic> json) {
     final status = (json['status']?.toString() ?? 'available').toLowerCase();
@@ -156,8 +176,10 @@ class SeatInfo {
       statusLabel = 'Reserved';
     }
 
+    final numVal = (json['seatNumber'] as num?)?.toInt() ?? 0;
     return SeatInfo(
-      number: (json['seatNumber'] as num?)?.toInt() ?? 0,
+      number: numVal,
+      label: json['label']?.toString() ?? '',
       student: json['studentName']?.toString() ?? 'Available Desk',
       plan: json['plan']?.toString() ?? 'Monthly Dedicated',
       status: statusLabel,

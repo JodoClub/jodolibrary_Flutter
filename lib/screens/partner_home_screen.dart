@@ -28,6 +28,7 @@ import '../widgets/qr_code_widget.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/delete_account_sheet.dart';
 import '../widgets/password_reset_sheet.dart';
+import '../widgets/whatsapp_icon.dart';
 import 'library_details_screen.dart';
 import 'owner_business_profile_screen.dart';
 
@@ -1707,9 +1708,11 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
-                                            '$seatNum',
+                                            seat.shortLabel,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
-                                              fontSize: 13.5,
+                                              fontSize: seat.shortLabel.length > 4 ? 10 : 12.5,
                                               fontWeight: FontWeight.w900,
                                               color: isOccupied
                                                   ? Colors.white
@@ -1901,12 +1904,18 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                     border: isSelected ? Border.all(color: AppColors.orange500, width: 2.5) : null,
                                   ),
                                   alignment: Alignment.center,
-                                  child: Text(
-                                    '$num',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w900,
-                                      color: txt,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        seat.shortLabel,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w900,
+                                          color: txt,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -1938,7 +1947,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                           borderRadius: BorderRadius.circular(10),
                                         ),
                                         child: Text(
-                                          'Seat #$_selectedSeat',
+                                          _getSeatInfo(_selectedSeat).shortLabel,
                                           style: const TextStyle(
                                             color: Colors.white,
                                             fontSize: 12,
@@ -2024,7 +2033,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        'Seat #$seatNum',
+                        seatData.shortLabel,
                         style: TextStyle(
                           color: isOccupied ? Colors.white : AppColors.slate800,
                           fontWeight: FontWeight.w900,
@@ -2923,7 +2932,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                     Expanded(
                                       child: ElevatedButton.icon(
                                         onPressed: () => _sendWhatsAppReminder(m),
-                                        icon: const Icon(Icons.chat_bubble_outline_rounded, size: 14, color: Colors.white),
+                                        icon: const WhatsAppIcon(size: 14, color: Colors.white),
                                         label: const FittedBox(
                                           fit: BoxFit.scaleDown,
                                           child: Text(
@@ -4164,7 +4173,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
 
     final initialSeatsList = _floorMapSeats.map((s) => {
       'seatNumber': s.number,
-      'label': 'Seat #${s.number}',
+      'label': s.displayLabel,
       'status': s.status.toLowerCase().contains('occupied')
           ? 'occupied'
           : (s.status.toLowerCase().contains('reserved') ? 'reserved' : 'available'),
@@ -5524,6 +5533,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     String selectedShift = m.shiftTiming?.trim().isNotEmpty == true
         ? m.shiftTiming!.trim()
         : (planTimings.isNotEmpty ? planTimings.first : '08:00 - 22:00');
+    final altSeatCtrl = TextEditingController();
     bool isSaving = false;
     String? modalError;
 
@@ -5534,7 +5544,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => Dialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -5543,7 +5553,12 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Re-allot Seat for ${m.name}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                    Expanded(
+                      child: Text(
+                        'Re-allot Seat for ${m.name}',
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                      ),
+                    ),
                     IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close_rounded)),
                   ],
                 ),
@@ -5564,11 +5579,22 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   items: availableSeats
-                      .map((n) => DropdownMenuItem(value: n, child: Text('Seat #$n (Available)')))
+                      .map((n) {
+                        final sLabel = _getSeatInfo(n).shortLabel;
+                        return DropdownMenuItem(value: n, child: Text('$sLabel (Available)'));
+                      })
                       .toList(),
                   onChanged: (v) {
                     if (v != null) setModalState(() => selectedNewSeat = v);
                   },
+                ),
+                const SizedBox(height: 12),
+                FormFieldWidget(
+                  label: 'ALT / CUSTOM SEAT NUMBER (OPTIONAL)',
+                  placeholder: 'e.g. Corner-1, Hall B-5 (blank = default)',
+                  controller: altSeatCtrl,
+                  maxLength: 30,
+                  textInputAction: TextInputAction.done,
                 ),
                 const SizedBox(height: 14),
                 const Text('SHIFT TIMING', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppColors.slate500)),
@@ -5594,10 +5620,12 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                         ? null
                         : () async {
                             setModalState(() => isSaving = true);
+                            final customAlt = altSeatCtrl.text.trim();
                             final res = await ApiService.changeMemberSeat(
                               studentId: m.studentId!,
                               newSeatNumber: selectedNewSeat,
                               shiftTiming: selectedShift,
+                              seatLabel: customAlt.isNotEmpty ? customAlt : null,
                             );
                             setModalState(() => isSaving = false);
                             if (res.success) {
@@ -5772,6 +5800,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     required int preferredSeatNumber,
   }) async {
     String? assignedSeat = preferredSeatNumber > 0 ? '$preferredSeatNumber' : null;
+    String? altSeatLabel;
     if (assignedSeat == null) {
       final avail = _floorMapSeats
           .where((s) => s.status.toLowerCase().contains('available'))
@@ -5787,29 +5816,52 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
         return;
       }
       int selectedSeat = avail.first;
+      final altCtrl = TextEditingController();
       final confirmed = await showDialog<int>(
         context: context,
         builder: (dCtx) => StatefulBuilder(
           builder: (dCtx, setDialogState) => AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             title: Text('Assign Seat for $studentName', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            content: DropdownButtonFormField<int>(
-              initialValue: selectedSeat,
-              decoration: InputDecoration(
-                labelText: 'Select Available Seat',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<int>(
+                    initialValue: selectedSeat,
+                    decoration: InputDecoration(
+                      labelText: 'Select Available Seat',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    items: avail
+                        .map((n) => DropdownMenuItem<int>(value: n, child: Text(_getSeatInfo(n).shortLabel)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setDialogState(() => selectedSeat = v);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: altCtrl,
+                    maxLength: 30,
+                    decoration: InputDecoration(
+                      labelText: 'Alt / Custom Seat Number (Optional)',
+                      hintText: 'e.g. Corner-1, Hall B-5 (blank = default)',
+                      counterText: '',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ],
               ),
-              items: avail
-                  .map((n) => DropdownMenuItem<int>(value: n, child: Text('Seat #$n')))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) setDialogState(() => selectedSeat = v);
-              },
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Cancel')),
               FilledButton(
-                onPressed: () => Navigator.pop(dCtx, selectedSeat),
+                onPressed: () {
+                  final custom = altCtrl.text.trim();
+                  if (custom.isNotEmpty) altSeatLabel = custom;
+                  Navigator.pop(dCtx, selectedSeat);
+                },
                 child: const Text('Approve & Assign'),
               ),
             ],
@@ -5820,7 +5872,11 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
       assignedSeat = '$confirmed';
     }
 
-    final res = await ApiService.approveStudentJoinRequest(reqId, assignedSeat: assignedSeat);
+    final res = await ApiService.approveStudentJoinRequest(
+      reqId,
+      assignedSeat: assignedSeat,
+      seatLabel: altSeatLabel,
+    );
     if (!mounted) return;
     if (res.success) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -6085,23 +6141,33 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
     Map<String, dynamic>? studentData;
     bool showQuickSignup = false;
 
-    String? selectedDesk;
+    int? selectedSeatNumber;
+    final altSeatCtrl = TextEditingController();
     String? selectedExamCategory;
     String? selectedGender;
 
-    // Generate desk options from available seats
+    // Generate desk options from available seats preserving default/custom labels
     final total = _totalSeats > 0 ? _totalSeats : 10;
-    List<String> deskOptions = [];
+    List<SeatInfo> deskSeatOptions = [];
     if (_floorMapSeats.isNotEmpty) {
-      deskOptions = _floorMapSeats
+      deskSeatOptions = _floorMapSeats
           .where((s) => s.status.toLowerCase() == 'available' && s.number <= total)
-          .map((s) => 'Seat #${s.number}')
           .toList();
     }
-    if (deskOptions.isEmpty) {
-      deskOptions = List.generate(total, (i) => 'Seat #${i + 1}');
+    if (deskSeatOptions.isEmpty) {
+      deskSeatOptions = List.generate(
+        total,
+        (i) => SeatInfo(
+          number: i + 1,
+          student: 'Available Desk',
+          plan: 'Monthly Dedicated',
+          status: 'Available',
+          time: 'Full Day',
+          validTill: 'Available',
+        ),
+      );
     }
-    selectedDesk = deskOptions.first;
+    selectedSeatNumber = deskSeatOptions.first.number;
 
     final examOptions = [
       'UPSC / Civil Services',
@@ -6938,16 +7004,55 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                             style: const TextStyle(fontSize: 10, color: AppColors.slate600, height: 1.3),
                           ),
                           const SizedBox(height: 10),
-                          DropdownFieldWidget(
-                            label: assignDedicatedSeat
+                          Text(
+                            assignDedicatedSeat
                                 ? 'ALLOT DEDICATED SEAT NUMBER'
                                 : 'ASSIGN SEAT (FLOATING / FLEXI)',
-                            value: selectedDesk,
-                            items: deskOptions,
-                            hint: 'Select Seat Number',
-                            onChanged: (val) {
-                              if (val != null) setModalState(() => selectedDesk = val);
-                            },
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.slate700,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: AppColors.slate200),
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<int>(
+                                value: selectedSeatNumber,
+                                isExpanded: true,
+                                items: deskSeatOptions
+                                    .map((s) => DropdownMenuItem<int>(
+                                          value: s.number,
+                                          child: Text(
+                                            s.shortLabel,
+                                            style: const TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.slate900,
+                                            ),
+                                          ),
+                                        ))
+                                    .toList(),
+                                onChanged: (val) {
+                                  if (val != null) setModalState(() => selectedSeatNumber = val);
+                                },
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          FormFieldWidget(
+                            label: 'ALT / CUSTOM SEAT NUMBER (OPTIONAL)',
+                            placeholder:
+                                'e.g. Corner-1, B-5 (blank = ${deskSeatOptions.firstWhere((s) => s.number == selectedSeatNumber, orElse: () => deskSeatOptions.first).shortLabel})',
+                            controller: altSeatCtrl,
+                            maxLength: 30,
+                            textInputAction: TextInputAction.done,
                           ),
                         ],
                       ),
@@ -7033,10 +7138,17 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                               final feeText = feeCtrl.text.trim();
                               final totalFee = double.tryParse(feeText) ?? selectedPlan!.feeForDuration(selectedDuration);
 
-                              if (selectedDesk == null || selectedDesk!.isEmpty) {
+                              if (selectedSeatNumber == null) {
                                 setModalState(() => globalError = 'Please select a desk number');
                                 return;
                               }
+                              final chosenSeatObj = deskSeatOptions.firstWhere(
+                                (s) => s.number == selectedSeatNumber,
+                                orElse: () => deskSeatOptions.first,
+                              );
+                              final customAlt = altSeatCtrl.text.trim();
+                              final effectiveSeatDisplay =
+                                  customAlt.isNotEmpty ? customAlt : chosenSeatObj.shortLabel;
 
                               setModalState(() {
                                 isSendingRequest = true;
@@ -7054,7 +7166,8 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                 studentId: sId,
                                 mobile: phoneCtrl.text.trim(),
                                 fullName: studentData?['fullName']?.toString(),
-                                assignedSeat: selectedDesk!,
+                                assignedSeat: 'Seat #$selectedSeatNumber',
+                                seatLabel: customAlt.isNotEmpty ? customAlt : null,
                                 planName: planDisplayName,
                                 shiftTiming: selectedPlan!.shiftTiming,
                                 monthlyFee: monthlyEquivalent,
@@ -7068,7 +7181,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
-                                      'Admission request sent to ${studentData?['fullName'] ?? "student"}! ${selectedDesk!} reserved for ${selectedPlan!.shiftTiming} ($selectedDuration).',
+                                      'Admission request sent to ${studentData?['fullName'] ?? "student"}! $effectiveSeatDisplay reserved for ${selectedPlan!.shiftTiming} ($selectedDuration).',
                                       style: const TextStyle(fontWeight: FontWeight.w700),
                                     ),
                                     backgroundColor: AppColors.emerald500,

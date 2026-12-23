@@ -54,6 +54,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   String _emergencyContact = '';
   String _gender = '';
   String _studentCode = '';
+  String _studentAddress = '';
+  String _studentCity = '';
+  String _studentState = '';
+  String _studentPincode = '';
+  double? _studentLat;
+  double? _studentLng;
   String _activeLibrary = 'Not enrolled';
   LibraryBusinessModel? _activeLibraryModel;
   Map<String, dynamic>? _exploreRecommended;
@@ -277,6 +283,33 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
           _selectedExploreState = place.state;
           _exploreMode = 'STATE';
         }
+      } else {
+        // Fallback to student's saved signup/profile address when GPS is unavailable
+        if (_studentState.isEmpty && _studentPincode.isEmpty && _studentLat == null) {
+          final stored = await AuthStorage.getStoredProfile();
+          if (mounted) {
+            _studentAddress = stored['studentAddress']?.toString().trim() ?? '';
+            _studentCity = stored['studentCity']?.toString().trim() ?? '';
+            _studentState = stored['studentState']?.toString().trim() ?? '';
+            _studentPincode = stored['studentPincode']?.toString().trim() ?? '';
+            _studentLat = stored['studentLat'] as double?;
+            _studentLng = stored['studentLng'] as double?;
+          }
+        }
+        _detectedLat ??= _studentLat;
+        _detectedLng ??= _studentLng;
+        if (_detectedCity == null || _detectedCity!.isEmpty) {
+          _detectedCity = _studentCity.isNotEmpty ? _studentCity : null;
+        }
+        if (_detectedState == null || _detectedState!.isEmpty) {
+          _detectedState = _studentState.isNotEmpty ? _studentState : null;
+        }
+        if (autoSelectState &&
+            (_selectedExploreState == null || _selectedExploreState!.isEmpty) &&
+            _studentState.isNotEmpty) {
+          _selectedExploreState = _studentState;
+          _exploreMode = 'STATE';
+        }
       }
       _geoInitialized = true;
     } catch (_) {
@@ -296,19 +329,32 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
       setState(() => _isLoadingExplore = true);
     }
     try {
+      final effLat = _detectedLat ?? _studentLat;
+      final effLng = _detectedLng ?? _studentLng;
       final stateToSend = _exploreMode == 'ALL'
           ? null
-          : (_selectedExploreState != null && _selectedExploreState!.trim().isNotEmpty
-              ? _selectedExploreState!.trim()
-              : null);
+          : (_exploreMode == 'NEAR_ME'
+              ? ((effLat == null && _studentCity.isEmpty && _studentPincode.isEmpty && _studentState.isNotEmpty)
+                  ? _studentState
+                  : null)
+              : (_selectedExploreState != null && _selectedExploreState!.trim().isNotEmpty
+                  ? _selectedExploreState!.trim()
+                  : null));
+      final cityToSend = (_exploreMode == 'NEAR_ME' && effLat == null && _studentCity.isNotEmpty)
+          ? _studentCity
+          : null;
+      final pincodeToSend = _selectedExplorePincode.trim().isNotEmpty
+          ? _selectedExplorePincode.trim()
+          : (_exploreMode == 'NEAR_ME' && effLat == null && _studentPincode.isNotEmpty ? _studentPincode : null);
 
       final res = await ApiService.exploreLibraries(
         query: queryText.isEmpty ? null : queryText,
-        state: _exploreMode == 'STATE' ? stateToSend : null,
-        pincode: _selectedExplorePincode.trim().isEmpty ? null : _selectedExplorePincode.trim(),
+        city: cityToSend,
+        state: stateToSend,
+        pincode: pincodeToSend,
         mode: _exploreMode,
-        lat: _detectedLat,
-        lng: _detectedLng,
+        lat: effLat,
+        lng: effLng,
       );
       if (res.success && res.data != null && mounted) {
         final d = res.data!;
@@ -542,6 +588,20 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
         if (stored['studentCode'] != null && stored['studentCode'].toString().trim().isNotEmpty) {
           _studentCode = stored['studentCode'].toString().trim();
         }
+        if (stored['studentAddress'] != null && stored['studentAddress'].toString().trim().isNotEmpty) {
+          _studentAddress = stored['studentAddress'].toString().trim();
+        }
+        if (stored['studentCity'] != null && stored['studentCity'].toString().trim().isNotEmpty) {
+          _studentCity = stored['studentCity'].toString().trim();
+        }
+        if (stored['studentState'] != null && stored['studentState'].toString().trim().isNotEmpty) {
+          _studentState = stored['studentState'].toString().trim();
+        }
+        if (stored['studentPincode'] != null && stored['studentPincode'].toString().trim().isNotEmpty) {
+          _studentPincode = stored['studentPincode'].toString().trim();
+        }
+        if (stored['studentLat'] is double) _studentLat = stored['studentLat'] as double;
+        if (stored['studentLng'] is double) _studentLng = stored['studentLng'] as double;
       });
     }
 
@@ -585,6 +645,24 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
           if (profile?['code'] != null && profile!['code'].toString().trim().isNotEmpty) {
             _studentCode = profile['code'].toString().trim();
           }
+          if (profile?['address'] != null && profile!['address'].toString().trim().isNotEmpty) {
+            _studentAddress = profile['address'].toString().trim();
+          }
+          if (profile?['city'] != null && profile!['city'].toString().trim().isNotEmpty) {
+            _studentCity = profile['city'].toString().trim();
+          }
+          if (profile?['state'] != null && profile!['state'].toString().trim().isNotEmpty) {
+            _studentState = profile['state'].toString().trim();
+          }
+          if (profile?['pincode'] != null && profile!['pincode'].toString().trim().isNotEmpty) {
+            _studentPincode = profile['pincode'].toString().trim();
+          }
+          if (profile?['latitude'] is num) {
+            _studentLat = (profile!['latitude'] as num).toDouble();
+          }
+          if (profile?['longitude'] is num) {
+            _studentLng = (profile!['longitude'] as num).toDouble();
+          }
         });
         await AuthStorage.saveStudentProfile(
           studentCode: _studentCode,
@@ -592,6 +670,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
           examCategory: _examCategory,
           emergencyContact: _emergencyContact,
           gender: _gender,
+          address: _studentAddress.isNotEmpty ? _studentAddress : null,
+          city: _studentCity.isNotEmpty ? _studentCity : null,
+          state: _studentState.isNotEmpty ? _studentState : null,
+          pincode: _studentPincode.isNotEmpty ? _studentPincode : null,
+          latitude: _studentLat,
+          longitude: _studentLng,
         );
       } else if (!res.success && mounted) {
         if (res.code == 'UNAUTHORIZED' || (res.message?.contains('Authentication required') ?? false)) {
@@ -4553,6 +4637,17 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   void _openEditStudentProfileModal() {
     final nameCtrl = TextEditingController(text: _studentName);
     final emergencyCtrl = TextEditingController(text: _emergencyContact.replaceAll('+91', '').trim());
+    final addressCtrl = TextEditingController(text: _studentAddress);
+    final cityCtrl = TextEditingController(text: _studentCity);
+    final pincodeCtrl = TextEditingController(text: _studentPincode);
+    String? selectedState = (_studentState.isNotEmpty && IndianStates.all.contains(_studentState))
+        ? _studentState
+        : IndianStates.normalize(_studentState);
+    if (selectedState != null && !IndianStates.all.contains(selectedState)) {
+      selectedState = null;
+    }
+    double? editLat = _studentLat;
+    double? editLng = _studentLng;
     String? tempPhotoUrl = _studentPhotoUrl;
     bool isUploadingPhoto = false;
     final picker = ImagePicker();
@@ -4870,20 +4965,55 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                     ],
                   ),
                   const SizedBox(height: 12),
-                  DropdownFieldWidget(
+                  SelectorWidget(
                     label: 'GENDER',
-                    hint: 'Select gender',
-                    value: selectedGender,
                     items: genders,
+                    value: selectedGender,
                     errorText: genderError,
-                    onChanged: (val) {
-                      if (val != null) {
-                        setModalState(() {
-                          selectedGender = val;
-                          genderError = null;
-                        });
-                      }
-                    },
+                    onChanged: (val) => setModalState(() {
+                      selectedGender = val;
+                      genderError = null;
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                  FormFieldWidget(
+                    label: 'ADDRESS / AREA',
+                    placeholder: 'e.g. Boring Road, Near Sai Mandir',
+                    controller: addressCtrl,
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FormFieldWidget(
+                          label: 'CITY',
+                          placeholder: 'e.g. Patna',
+                          controller: cityCtrl,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FormFieldWidget(
+                          label: 'PIN CODE',
+                          placeholder: '800001',
+                          controller: pincodeCtrl,
+                          keyboardType: TextInputType.number,
+                          maxLength: 6,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(6),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownFieldWidget(
+                    label: 'STATE',
+                    hint: 'Select State',
+                    value: selectedState,
+                    items: IndianStates.all,
+                    onChanged: (val) => setModalState(() => selectedState = val),
                   ),
                   const SizedBox(height: 20),
                   CustomButton(
@@ -4893,6 +5023,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                         : () async {
                             final name = nameCtrl.text.trim();
                             final emergency = emergencyCtrl.text.trim();
+                            final nextAddress = addressCtrl.text.trim();
+                            final nextCity = cityCtrl.text.trim();
+                            final nextPin = pincodeCtrl.text.trim();
 
                             bool hasErr = false;
                             String? nErr;
@@ -4937,6 +5070,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                   : (_emergencyContact.isNotEmpty ? _emergencyContact : null),
                               gender: selectedGender!,
                               avatarUrl: tempPhotoUrl,
+                              address: nextAddress.isNotEmpty ? nextAddress : null,
+                              city: nextCity.isNotEmpty ? nextCity : null,
+                              state: selectedState,
+                              pincode: nextPin.length == 6 ? nextPin : null,
+                              latitude: editLat,
+                              longitude: editLng,
                             );
 
                             if (!mounted) return;
@@ -4949,6 +5088,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                   _emergencyContact = emergency;
                                 }
                                 _gender = selectedGender!;
+                                if (nextAddress.isNotEmpty) _studentAddress = nextAddress;
+                                if (nextCity.isNotEmpty) _studentCity = nextCity;
+                                if (selectedState != null) _studentState = selectedState!;
+                                if (nextPin.length == 6) _studentPincode = nextPin;
                                 if (tempPhotoUrl != null && tempPhotoUrl!.trim().isNotEmpty) {
                                   _studentPhotoUrl = _resolvePhotoUrl(tempPhotoUrl);
                                 }
@@ -4960,6 +5103,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                                 emergencyContact: _emergencyContact,
                                 gender: _gender,
                                 avatarUrl: tempPhotoUrl,
+                                address: _studentAddress.isNotEmpty ? _studentAddress : null,
+                                city: _studentCity.isNotEmpty ? _studentCity : null,
+                                state: _studentState.isNotEmpty ? _studentState : null,
+                                pincode: _studentPincode.isNotEmpty ? _studentPincode : null,
+                                latitude: editLat,
+                                longitude: editLng,
                               );
                               if (tempPhotoUrl != null && tempPhotoUrl!.trim().isNotEmpty) {
                                 await AuthStorage.saveStudentPhoto(tempPhotoUrl!);

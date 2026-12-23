@@ -9,6 +9,7 @@ import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/safe_url.dart';
 import '../utils/clipboard_helper.dart';
+import '../widgets/whatsapp_icon.dart';
 
 /// Full Google Maps Business Profile screen for Library (Student View & Public View)
 class LibraryDetailsScreen extends StatefulWidget {
@@ -179,7 +180,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
       return;
     }
     String target = url.trim();
-    if (fallbackScheme != null && !target.startsWith('http://') && !target.startsWith('https://')) {
+    if (fallbackScheme != null && !target.contains('://')) {
       target = '$fallbackScheme$target';
     }
 
@@ -513,10 +514,15 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                             value: null,
                             child: Text('Any Available Desk (Owner assigns)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                           ),
-                          ...availableSeatNums.map((n) => DropdownMenuItem<int?>(
-                                value: n,
-                                child: Text('Seat #$n (Vacant)', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                              )),
+                          ...availableSeatNums.map((n) {
+                                final match = _seatsList.whereType<Map>().where((s) => (s['seatNumber'] as num?)?.toInt() == n).firstOrNull;
+                                final lbl = match?['label']?.toString().trim();
+                                final display = (lbl != null && lbl.isNotEmpty) ? lbl : 'Seat #$n';
+                                return DropdownMenuItem<int?>(
+                                  value: n,
+                                  child: Text('$display (Vacant)', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                                );
+                              }),
                         ],
                         onChanged: submitting ? null : (val) => setModalState(() => chosenSeat = val),
                       ),
@@ -632,7 +638,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
         '📞 Phone: ${_library.contactPhone ?? "Available on JodoLibrary"}\n'
         '${_library.whatsappNumber != null && _library.whatsappNumber!.isNotEmpty ? "💬 WhatsApp: ${_library.whatsappNumber}\n" : ""}'
         '${_library.googleMapsUrl != null && _library.googleMapsUrl!.isNotEmpty ? "🗺️ Maps: ${_library.googleMapsUrl}\n" : ""}'
-        '🚀 Discover & Book seats on JodoLibrary: https://jodolibrary.com';
+        '🚀 Discover & Book seats on JodoLibrary: https://www.jodolibrary.in';
 
     showModalBottomSheet(
       context: context,
@@ -684,59 +690,73 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
               const SizedBox(height: 24),
               // App Icons Row
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   // WhatsApp
-                  _buildShareAppTarget(
-                    icon: Icons.chat_bubble_rounded,
-                    label: 'WhatsApp',
-                    color: const Color(0xFF25D366),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      final encoded = Uri.encodeComponent(info);
-                      _launchUrlString('whatsapp://send?text=$encoded', fallbackScheme: 'https://wa.me/?text=$encoded');
-                    },
+                  Expanded(
+                    child: _buildShareAppTarget(
+                      icon: Icons.chat_rounded,
+                      customIcon: const WhatsAppIcon(size: 26, color: Color(0xFF25D366)),
+                      label: 'WhatsApp',
+                      color: const Color(0xFF25D366),
+                      onTap: () async {
+                        Navigator.pop(ctx);
+                        final encoded = Uri.encodeComponent(info);
+                        final appUri = Uri.parse('whatsapp://send?text=$encoded');
+                        if (await canLaunchUrl(appUri)) {
+                          await launchUrl(appUri, mode: LaunchMode.externalApplication);
+                        } else {
+                          await _launchUrlString('https://wa.me/?text=$encoded');
+                        }
+                      },
+                    ),
                   ),
                   // Messages (SMS)
-                  _buildShareAppTarget(
-                    icon: Icons.sms_rounded,
-                    label: 'Messages',
-                    color: AppColors.orange500,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      final encoded = Uri.encodeComponent(info);
-                      _launchUrlString('sms:?body=$encoded');
-                    },
+                  Expanded(
+                    child: _buildShareAppTarget(
+                      icon: Icons.sms_rounded,
+                      label: 'Messages',
+                      color: AppColors.orange500,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        final encoded = Uri.encodeComponent(info);
+                        _launchUrlString('sms:?body=$encoded');
+                      },
+                    ),
                   ),
                   // Copy Link / Text
-                  _buildShareAppTarget(
-                    icon: Icons.copy_rounded,
-                    label: 'Copy Details',
-                    color: AppColors.primary,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      Clipboard.setData(ClipboardData(text: info));
-                      _showToast('Copied to Clipboard', 'Library details copied and ready to share!');
-                    },
+                  Expanded(
+                    child: _buildShareAppTarget(
+                      icon: Icons.copy_rounded,
+                      label: 'Copy Details',
+                      color: AppColors.primary,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        Clipboard.setData(ClipboardData(text: info));
+                        _showToast('Copied to Clipboard', 'Library details copied and ready to share!');
+                      },
+                    ),
                   ),
                   // More Apps (System Chooser)
-                  _buildShareAppTarget(
-                    icon: Icons.share_rounded,
-                    label: 'More Apps',
-                    color: AppColors.indigo950,
-                    onTap: () async {
-                      Navigator.pop(ctx);
-                      try {
-                        const channel = MethodChannel('com.jodo.library/app_install');
-                        await channel.invokeMethod('shareText', {
-                          'text': info,
-                          'title': 'Share ${_library.displayName}',
-                        });
-                      } catch (_) {
-                        Clipboard.setData(ClipboardData(text: info));
-                        _showToast('Copied to Clipboard', 'Library details copied!');
-                      }
-                    },
+                  Expanded(
+                    child: _buildShareAppTarget(
+                      icon: Icons.share_rounded,
+                      label: 'More Apps',
+                      color: AppColors.indigo950,
+                      onTap: () async {
+                        Navigator.pop(ctx);
+                        try {
+                          const channel = MethodChannel('com.jodo.library/app_install');
+                          await channel.invokeMethod('shareText', {
+                            'text': info,
+                            'title': 'Share ${_library.displayName}',
+                          });
+                        } catch (_) {
+                          Clipboard.setData(ClipboardData(text: info));
+                          _showToast('Copied to Clipboard', 'Library details copied!');
+                        }
+                      },
+                    ),
                   ),
                 ],
               ),
@@ -800,6 +820,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
 
   Widget _buildShareAppTarget({
     required IconData icon,
+    Widget? customIcon,
     required String label,
     required Color color,
     required VoidCallback onTap,
@@ -808,25 +829,28 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 54,
-              height: 54,
+              width: 50,
+              height: 50,
               decoration: BoxDecoration(
                 color: color.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
                 border: Border.all(color: color.withValues(alpha: 0.35), width: 1.5),
               ),
-              child: Icon(icon, color: color, size: 26),
+              child: Center(child: customIcon ?? Icon(icon, color: color, size: 24)),
             ),
             const SizedBox(height: 8),
             Text(
               label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 11.5,
+                fontSize: 11,
                 fontWeight: FontWeight.w700,
                 color: AppColors.slate800,
               ),
@@ -1134,13 +1158,8 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
 
                         const SizedBox(height: 14),
 
-                        // Google Maps Style Action Bar (Directions, Call, WhatsApp, Website, Share)
+                        // Google Maps Style Action Bar (Directions, Call, WhatsApp, Share)
                         _buildGoogleActionPills(),
-
-                        const SizedBox(height: 16),
-
-                        // Operating Timings & Schedule
-                        _buildTimingsCard(),
 
                         const SizedBox(height: 16),
 
@@ -1280,7 +1299,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
                             color: AppColors.secondaryDark,
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          child: const Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 19),
+                          child: const Center(child: WhatsAppIcon(size: 20, color: Colors.white)),
                         ),
                       ),
                     ),
@@ -1459,7 +1478,8 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
           ),
           const SizedBox(width: 10),
           _buildActionPill(
-            icon: Icons.chat_bubble_outline_rounded,
+            icon: Icons.chat_rounded,
+            iconWidget: const WhatsAppIcon(size: 16, color: AppColors.secondaryDark),
             label: 'WhatsApp',
             color: AppColors.secondaryDark,
             onTap: _openWhatsApp,
@@ -1478,6 +1498,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
 
   Widget _buildActionPill({
     required IconData icon,
+    Widget? iconWidget,
     required String label,
     required Color color,
     required VoidCallback onTap,
@@ -1503,7 +1524,7 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: isPrimary ? Colors.white : color),
+            iconWidget ?? Icon(icon, size: 16, color: isPrimary ? Colors.white : color),
             const SizedBox(width: 7),
             Text(
               label,
@@ -1515,60 +1536,6 @@ class _LibraryDetailsScreenState extends State<LibraryDetailsScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildTimingsCard() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.slate200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: const [
-              Icon(Icons.schedule_rounded, color: AppColors.primary, size: 18),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Operating Hours & Schedule',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.slate900,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _buildInfoTile(
-                  title: 'Daily Timing',
-                  subtitle: _library.timing.trim().isNotEmpty ? _library.timing : 'Not specified',
-                  icon: Icons.access_time_rounded,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildInfoTile(
-                  title: 'Operating Days',
-                  subtitle: _library.operatingDays.trim().isNotEmpty ? _library.operatingDays : 'Not specified',
-                  icon: Icons.calendar_month_rounded,
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }
