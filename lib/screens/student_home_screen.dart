@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -107,6 +108,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   @override
   void dispose() {
     NotificationService.instance.inboxRefreshTick.removeListener(_onInboxRefreshTick);
+    _sessionTicker?.cancel();
     _scrollController.dispose();
     _exploreSearchController.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -214,12 +216,19 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
         final att = d['attendance'] as Map<String, dynamic>?;
 
         if (att != null) {
+          final checkedIn = att['isCheckedIn'] == true;
+          final isoStr = att['checkInIso']?.toString();
+          final parsedIso = (isoStr != null && isoStr.isNotEmpty) ? DateTime.tryParse(isoStr) : null;
+          final todayMins = (att['todayStudyMinutes'] as num?)?.toInt() ?? 0;
           setState(() {
-            _isCheckedIn = att['isCheckedIn'] == true;
+            _isCheckedIn = checkedIn;
             if (att['checkInTime'] != null && att['checkInTime'].toString().isNotEmpty) {
               _checkInTime = att['checkInTime'].toString();
             }
+            _todayStudyMinutes = todayMins;
+            _activeSessionStart = checkedIn ? (parsedIso ?? _activeSessionStart) : null;
           });
+          _syncSessionTicker();
         }
 
         if (mem != null && lib != null) {
@@ -804,7 +813,35 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
   // Interactive attendance state
   bool _isCheckedIn = false;
   String _checkInTime = '';
+  int _todayStudyMinutes = 0;
+  DateTime? _activeSessionStart;
+  Timer? _sessionTicker;
   int _selectedCalendarDay = DateTime.now().day;
+
+  void _syncSessionTicker() {
+    if (_isCheckedIn) {
+      _sessionTicker ??= Timer.periodic(const Duration(seconds: 30), (_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      _sessionTicker?.cancel();
+      _sessionTicker = null;
+    }
+  }
+
+  String _formattedLiveStudyDuration() {
+    int total = _todayStudyMinutes;
+    if (_isCheckedIn && _activeSessionStart != null && total == 0) {
+      total = DateTime.now().difference(_activeSessionStart!).inMinutes.clamp(0, 1440);
+    } else if (_isCheckedIn && _activeSessionStart != null) {
+      // Keep dashboard base synced smoothly as time advances since last fetch
+      final elapsed = DateTime.now().difference(_activeSessionStart!).inMinutes;
+      if (elapsed > total) total = elapsed;
+    }
+    final h = total ~/ 60;
+    final m = total % 60;
+    return '${h}h ${m.toString().padLeft(2, '0')}m';
+  }
 
   // Plan State
   int _planDaysLeft = 0;
@@ -845,8 +882,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
       final session = res.data!['sessionDuration']?.toString();
       setState(() {
         _isCheckedIn = false;
+        _activeSessionStart = null;
         _scannerStage = 'success';
       });
+      _syncSessionTicker();
       widget.onAttendanceMarked?.call(timeStr, 'check-out');
       _showToast(
         'Punch Out Recorded Successfully',
@@ -878,7 +917,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
         setState(() => _scannerStage = 'aiming');
       }
       _showAttendanceErrorDialog(
-        locResult.isServiceDisabled ? 'Turn On Device GPS 📍' : 'Location Permission Required 📍',
+        locResult.isMockLocation
+            ? 'Fake GPS Detected 🚫'
+            : (locResult.isServiceDisabled ? 'Turn On Device GPS 📍' : 'Location Permission Required 📍'),
         locResult.errorMessage ?? 'Device GPS location is required to verify physical attendance inside the library.',
       );
       return;
@@ -901,12 +942,15 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
       setState(() {
         if (punchType == 'CHECK_OUT') {
           _isCheckedIn = false;
+          _activeSessionStart = null;
         } else {
           _isCheckedIn = true;
           _checkInTime = timeStr;
+          _activeSessionStart = DateTime.now();
         }
         _scannerStage = 'success';
       });
+      _syncSessionTicker();
 
       if (setModalState != null) {
         setModalState(() => _scannerStage = 'success');
@@ -2616,8 +2660,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                     const SizedBox(width: 5),
                     Text(
                       _isCheckedIn
-                          ? (_checkInTime.isNotEmpty ? 'Checked-in · $_checkInTime' : 'Checked-in')
-                          : 'Not inside',
+                          ? (_checkInTime.isNotEmpty
+                              ? 'In · $_checkInTime (${_formattedLiveStudyDuration()})'
+                              : 'Checked-in (${_formattedLiveStudyDuration()})')
+                          : (_todayStudyMinutes > 0
+                              ? 'Today · ${_formattedLiveStudyDuration()}'
+                              : 'Not inside'),
                       style: TextStyle(
                         color: _isCheckedIn ? AppColors.emerald700 : AppColors.slate600,
                         fontSize: 10,
@@ -2661,19 +2709,21 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
+                        children: [
                           Text(
-                            'Scan Library Attendance QR',
-                            style: TextStyle(
+                            _isCheckedIn ? 'Session Active (${_formattedLiveStudyDuration()})' : 'Scan Library Attendance QR',
+                            style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w900,
                               fontSize: 13,
                             ),
                           ),
-                          SizedBox(height: 4),
+                          const SizedBox(height: 4),
                           Text(
-                            'Scan the attendance QR code displayed by library owner to record check-in and punch-out.',
-                            style: TextStyle(
+                            _isCheckedIn
+                                ? 'Studying inside library. Tap Punch Out when taking a break or leaving so your hours stay accurate.'
+                                : 'Scan the gate Standee QR once on arrival to start your daily attendance & study timer.',
+                            style: const TextStyle(
                               color: AppColors.indigo200,
                               fontSize: 11,
                               height: 1.4,
@@ -2685,47 +2735,135 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                   ],
                 ),
                 const SizedBox(height: 16),
-                InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () => _openScannerModal(),
-                  child: Container(
-                    height: 46,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.35),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    alignment: Alignment.center,
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.qr_code_scanner_rounded, size: 18, color: Colors.white),
-                        SizedBox(width: 8),
-                        Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              'Scan Attendance QR',
-                              maxLines: 1,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 13,
-                              ),
+                if (_isCheckedIn) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => _performPunchOut(),
+                          child: Container(
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: AppColors.orange500,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.orange500.withValues(alpha: 0.35),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            alignment: Alignment.center,
+                            child: const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.logout_rounded, size: 17, color: Colors.white),
+                                SizedBox(width: 7),
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      'Punch Out / Break',
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => _openScannerModal(),
+                          child: Container(
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: Colors.white24),
+                            ),
+                            alignment: Alignment.center,
+                            child: const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.qr_code_scanner_rounded, size: 16, color: Colors.white),
+                                SizedBox(width: 5),
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      'Scan QR',
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => _openScannerModal(),
+                    child: Container(
+                      height: 46,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.primary.withValues(alpha: 0.35),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      alignment: Alignment.center,
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.qr_code_scanner_rounded, size: 18, color: Colors.white),
+                          SizedBox(width: 8),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'Scan Attendance QR',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -5780,8 +5918,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> with WidgetsBindi
                           Flexible(
                             child: Text(
                               _isCheckedIn
-                                  ? 'Point camera at attendance QR or punch out below'
-                                  : 'Point camera at library\'s live 2-minute dynamic QR code',
+                                  ? 'Point camera at Gate Standee QR or punch out below'
+                                  : 'Point camera at library Gate Standee QR or Dynamic QR',
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontSize: 11,

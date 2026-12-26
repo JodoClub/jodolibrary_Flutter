@@ -14,6 +14,7 @@ import '../services/auth_storage.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/receipt_pdf_service.dart';
+import '../utils/standee_poster_service.dart';
 import '../utils/safe_url.dart';
 import '../utils/app_haptics.dart';
 import '../widgets/double_back_exit_scope.dart';
@@ -4948,9 +4949,16 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
   // OWNER MODALS
   // ==========================================
   Future<void> _openStandeeQRModal() async {
+    int selectedTab = 0; // 0 = Printable Gate Standee (Recommended), 1 = 2-Min Dynamic QR
     Timer? countdownTimer;
     int remainingSeconds = 120;
-    bool isLoading = true;
+
+    bool standeeLoading = true;
+    String? standeePayload;
+    String? standeeError;
+    String? standeeLibName;
+
+    bool dynLoading = false;
     String? qrPayload;
     String? randomCode;
     String? errorMessage;
@@ -4971,10 +4979,32 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
       });
     }
 
+    Future<void> loadStandee(void Function(void Function()) setModalState) async {
+      setModalState(() {
+        standeeLoading = true;
+        standeeError = null;
+      });
+      final res = await ApiService.getStandeeQr();
+      if (!mounted) return;
+      if (res.success && res.data != null) {
+        final data = res.data!;
+        setModalState(() {
+          standeeLoading = false;
+          standeePayload = data['qrPayload']?.toString() ?? data['qrCodePayload']?.toString() ?? '';
+          standeeLibName = data['libraryName']?.toString();
+        });
+      } else {
+        setModalState(() {
+          standeeLoading = false;
+          standeeError = res.message ?? 'Failed to load standee QR';
+        });
+      }
+    }
+
     Future<void> generateQr(void Function(void Function()) setModalState) async {
       countdownTimer?.cancel();
       setModalState(() {
-        isLoading = true;
+        dynLoading = true;
         errorMessage = null;
       });
 
@@ -4984,7 +5014,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
       if (res.success && res.data != null) {
         final data = res.data!;
         setModalState(() {
-          isLoading = false;
+          dynLoading = false;
           qrPayload = data['qrCodePayload']?.toString() ?? data['qrPayload']?.toString() ?? '';
           randomCode = data['randomCode']?.toString() ?? '';
           final inSec = (data['expiresInSeconds'] as num?)?.toInt() ?? 120;
@@ -4993,7 +5023,7 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
         startTimer(setModalState);
       } else {
         setModalState(() {
-          isLoading = false;
+          dynLoading = false;
           errorMessage = res.message ?? 'Failed to generate dynamic attendance QR';
         });
       }
@@ -5004,45 +5034,53 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
       barrierDismissible: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
-          if (isLoading && qrPayload == null && errorMessage == null) {
-            generateQr(setModalState);
+          if (selectedTab == 0 && standeeLoading && standeePayload == null && standeeError == null) {
+            loadStandee(setModalState);
           }
 
-          final isExpired = remainingSeconds <= 0 && !isLoading && qrPayload != null;
+          final isExpired = remainingSeconds <= 0 && !dynLoading && qrPayload != null;
           final minutes = (remainingSeconds ~/ 60).toString().padLeft(2, '0');
           final seconds = (remainingSeconds % 60).toString().padLeft(2, '0');
+          final displayLibName = (standeeLibName != null && standeeLibName!.trim().isNotEmpty)
+              ? standeeLibName!.trim()
+              : ((_businessProfile?.displayName.trim().isNotEmpty ?? false)
+                  ? _businessProfile!.displayName
+                  : _libraryName);
+          final hasGeofencePin = (_businessProfile?.googleMapsUrl?.trim().isNotEmpty ?? false);
 
           return Dialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          Text(
-                            'LIVE ATTENDANCE QR',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.orange500,
-                              letterSpacing: 1,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              selectedTab == 0 ? 'PRINTABLE GATE STANDEE' : 'LIVE DYNAMIC QR',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                                color: selectedTab == 0 ? AppColors.emerald600 : AppColors.orange500,
+                                letterSpacing: 1,
+                              ),
                             ),
-                          ),
-                          Text(
-                            'Dynamic Attendance',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.slate900,
+                            Text(
+                              selectedTab == 0 ? 'Library Attendance QR' : '2-Min Dynamic Attendance',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.slate900,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       IconButton(
                         onPressed: () {
@@ -5053,247 +5091,507 @@ class _PartnerHomeScreenState extends State<PartnerHomeScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
 
-                  if (isLoading) ...[
-                    Container(
-                      height: 220,
-                      alignment: Alignment.center,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: const [
-                          CircularProgressIndicator(color: AppColors.orange500),
-                          SizedBox(height: 16),
-                          Text(
-                            'Generating Secure Dynamic QR...',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.slate600,
-                            ),
-                          ),
-                          SizedBox(height: 4),
-                          Text(
-                            'Valid for 2 minutes on student scan',
-                            style: TextStyle(fontSize: 11, color: AppColors.slate400),
-                          ),
-                        ],
-                      ),
+                  // Mode switcher tabs
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: AppColors.slate100,
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                  ] else if (errorMessage != null) ...[
-                    Container(
-                      height: 200,
-                      alignment: Alignment.center,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 42),
-                          const SizedBox(height: 12),
-                          Text(
-                            errorMessage!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 12, color: Colors.redAccent, fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 16),
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.orange500,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                            onPressed: () => generateQr(setModalState),
-                            icon: const Icon(Icons.refresh_rounded, color: Colors.white, size: 16),
-                            label: const Text('Retry Generation', style: TextStyle(color: Colors.white)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ] else if (isExpired) ...[
-                    // Expired State
-                    Container(
-                      height: 220,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: Colors.red.withOpacity(0.05),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.red.withOpacity(0.2)),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: Colors.red.withOpacity(0.1),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.timer_off_outlined, color: Colors.red, size: 40),
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'QR Code Expired',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                              color: Colors.red,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 24),
-                            child: Text(
-                              'The 2-minute dynamic attendance window has expired. Press the button below to generate a new QR code.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 11.5, color: AppColors.slate500),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    CustomButton(
-                      label: 'Regenerate Attendance QR',
-                      onPressed: () => generateQr(setModalState),
-                    ),
-                  ] else ...[
-                    // Active Dynamic QR
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.04),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: QRCodeGraphic(
-                        size: 190,
-                        data: qrPayload,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Countdown timer & Passcode
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: remainingSeconds < 30 ? Colors.red.withOpacity(0.1) : AppColors.orange50,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: remainingSeconds < 30 ? Colors.red.withOpacity(0.3) : AppColors.orange200,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.timer_outlined,
-                            size: 16,
-                            color: remainingSeconds < 30 ? Colors.red : AppColors.orange600,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Expires in: $minutes:$seconds',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w900,
-                              color: remainingSeconds < 30 ? Colors.red : AppColors.orange700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-
-                    if (randomCode != null && randomCode!.isNotEmpty) ...[
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Text(
-                            'Passcode: ',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.slate500),
-                          ),
-                          Text(
-                            '${randomCode!.substring(0, 3)} ${randomCode!.substring(3)}',
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.slate900,
-                              letterSpacing: 2,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                    ],
-
-                    Text(
-                      (_businessProfile?.displayName.trim().isNotEmpty ?? false)
-                          ? _businessProfile!.displayName
-                          : _libraryName,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.slate900,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'Students must scan within 2 minutes to verify attendance.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 10.5, color: AppColors.slate500),
-                    ),
-                    const SizedBox(height: 14),
-
-                    // Action buttons
-                    Row(
+                    child: Row(
                       children: [
                         Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.orange600,
-                              side: const BorderSide(color: AppColors.orange300),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                            onPressed: () => generateQr(setModalState),
-                            icon: const Icon(Icons.refresh_rounded, size: 16),
-                            label: const FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                'Regenerate QR',
-                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              if (selectedTab != 0) {
+                                countdownTimer?.cancel();
+                                setModalState(() => selectedTab = 0);
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 9),
+                              decoration: BoxDecoration(
+                                color: selectedTab == 0 ? Colors.white : Colors.transparent,
+                                borderRadius: BorderRadius.circular(10),
+                                boxShadow: selectedTab == 0
+                                    ? [
+                                        BoxShadow(
+                                          color: Colors.black.withOpacity(0.06),
+                                          blurRadius: 6,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ]
+                                    : null,
+                              ),
+                              alignment: Alignment.center,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Gate Standee (Free)',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: selectedTab == 0 ? AppColors.primary : AppColors.slate500,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
                         Expanded(
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.slate800,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                            onPressed: () {
-                              countdownTimer?.cancel();
-                              Navigator.of(ctx).pop();
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              if (selectedTab != 1) {
+                                setModalState(() => selectedTab = 1);
+                                if (qrPayload == null || remainingSeconds <= 0) {
+                                  generateQr(setModalState);
+                                }
+                              }
                             },
-                            child: const FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                'Close',
-                                style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 9),
+                              decoration: BoxDecoration(
+                                color: selectedTab == 1 ? Colors.white : Colors.transparent,
+                                borderRadius: BorderRadius.circular(10),
+                                boxShadow: selectedTab == 1
+                                    ? [
+                                        BoxShadow(
+                                          color: Colors.black.withOpacity(0.06),
+                                          blurRadius: 6,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ]
+                                    : null,
+                              ),
+                              alignment: Alignment.center,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '2-Min Dynamic',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: selectedTab == 1 ? AppColors.orange600 : AppColors.slate500,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ],
                     ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  if (selectedTab == 0) ...[
+                    if (standeeLoading) ...[
+                      Container(
+                        height: 220,
+                        alignment: Alignment.center,
+                        child: const Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            CircularProgressIndicator(color: AppColors.primary),
+                            SizedBox(height: 14),
+                            Text(
+                              'Loading Permanent Gate Standee...',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.slate600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else if (standeeError != null) ...[
+                      Container(
+                        height: 200,
+                        alignment: Alignment.center,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 42),
+                            const SizedBox(height: 10),
+                            Text(
+                              standeeError!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 12, color: Colors.redAccent, fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 14),
+                            ElevatedButton.icon(
+                              onPressed: () => loadStandee(setModalState),
+                              icon: const Icon(Icons.refresh_rounded, size: 16, color: Colors.white),
+                              label: const Text('Retry', style: TextStyle(color: Colors.white)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else ...[
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: AppColors.slate200),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.05),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: QRCodeGraphic(
+                          size: 195,
+                          data: standeePayload,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.emerald50,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: AppColors.emerald200),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.verified_user_rounded, size: 14, color: AppColors.emerald600),
+                            SizedBox(width: 6),
+                            Text(
+                              'Print Once · GPS Geofenced (150m)',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.emerald700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        displayLibName,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.slate900,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Print & stick this poster at your library gate or reception. 100+ students can scan daily without you opening the app.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 11, color: AppColors.slate500, height: 1.35),
+                      ),
+                      if (!hasGeofencePin) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.amber50,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.amber200),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(Icons.location_on_outlined, size: 16, color: AppColors.amber700),
+                              SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Tip: Save your Library Map Location in Business Profile so scans are locked within 150m of your gate.',
+                                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: AppColors.amber700),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                side: const BorderSide(color: AppColors.primary),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              onPressed: (standeePayload == null || standeePayload!.isEmpty)
+                                  ? null
+                                  : () => StandeePosterService.printStandeePoster(
+                                        libraryName: displayLibName,
+                                        qrPayload: standeePayload!,
+                                        libraryAddress: _businessProfile?.address,
+                                      ),
+                              icon: const Icon(Icons.print_rounded, size: 16),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Print / Save PDF', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              onPressed: (standeePayload == null || standeePayload!.isEmpty)
+                                  ? null
+                                  : () => StandeePosterService.shareStandeePoster(
+                                        libraryName: displayLibName,
+                                        qrPayload: standeePayload!,
+                                        libraryAddress: _businessProfile?.address,
+                                      ),
+                              icon: const Icon(Icons.share_rounded, size: 16),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Share Poster', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ] else ...[
+                    if (dynLoading) ...[
+                      Container(
+                        height: 220,
+                        alignment: Alignment.center,
+                        child: const Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            CircularProgressIndicator(color: AppColors.orange500),
+                            SizedBox(height: 16),
+                            Text(
+                              'Generating Secure Dynamic QR...',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.slate600,
+                              ),
+                            ),
+                            SizedBox(height: 4),
+                            Text(
+                              'Valid for 2 minutes on student scan',
+                              style: TextStyle(fontSize: 11, color: AppColors.slate400),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else if (errorMessage != null) ...[
+                      Container(
+                        height: 200,
+                        alignment: Alignment.center,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 42),
+                            const SizedBox(height: 12),
+                            Text(
+                              errorMessage!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 12, color: Colors.redAccent, fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 16),
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.orange500,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              onPressed: () => generateQr(setModalState),
+                              icon: const Icon(Icons.refresh_rounded, color: Colors.white, size: 16),
+                              label: const Text('Retry Generation', style: TextStyle(color: Colors.white)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else if (isExpired) ...[
+                      Container(
+                        height: 220,
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: Colors.red.withOpacity(0.05),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: Colors.red.withOpacity(0.2)),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: Colors.red.withOpacity(0.1),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.timer_off_outlined, color: Colors.red, size: 40),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'QR Code Expired',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.red,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 24),
+                              child: Text(
+                                'The 2-minute dynamic attendance window has expired. Press the button below to generate a new QR code.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 11.5, color: AppColors.slate500),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      CustomButton(
+                        label: 'Regenerate Attendance QR',
+                        onPressed: () => generateQr(setModalState),
+                      ),
+                    ] else ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.04),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: QRCodeGraphic(
+                          size: 190,
+                          data: qrPayload,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: remainingSeconds < 30 ? Colors.red.withOpacity(0.1) : AppColors.orange50,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: remainingSeconds < 30 ? Colors.red.withOpacity(0.3) : AppColors.orange200,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.timer_outlined,
+                              size: 16,
+                              color: remainingSeconds < 30 ? Colors.red : AppColors.orange600,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Expires in: $minutes:$seconds',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w900,
+                                color: remainingSeconds < 30 ? Colors.red : AppColors.orange700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      if (randomCode != null && randomCode!.isNotEmpty) ...[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Text(
+                              'Passcode: ',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.slate500),
+                            ),
+                            Text(
+                              '${randomCode!.substring(0, 3)} ${randomCode!.substring(3)}',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.slate900,
+                                letterSpacing: 2,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                      ],
+                      Text(
+                        displayLibName,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.slate900,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'Students must scan within 2 minutes to verify attendance.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 10.5, color: AppColors.slate500),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.orange600,
+                                side: const BorderSide(color: AppColors.orange300),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              onPressed: () => generateQr(setModalState),
+                              icon: const Icon(Icons.refresh_rounded, size: 16),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Regenerate QR',
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.slate800,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              onPressed: () {
+                                countdownTimer?.cancel();
+                                Navigator.of(ctx).pop();
+                              },
+                              child: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Close',
+                                  style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ],
               ),

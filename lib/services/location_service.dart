@@ -32,6 +32,7 @@ class LocationResult {
   final String? errorMessage;
   final bool isServiceDisabled;
   final bool isPermissionDenied;
+  final bool isMockLocation;
 
   const LocationResult({
     this.position,
@@ -39,6 +40,7 @@ class LocationResult {
     this.errorMessage,
     this.isServiceDisabled = false,
     this.isPermissionDenied = false,
+    this.isMockLocation = false,
   });
 
   double? get latitude => position?.latitude;
@@ -91,11 +93,27 @@ class LocationService {
             timeLimit: Duration(seconds: 8),
           ),
         );
+        if (pos.isMocked) {
+          return const LocationResult(
+            isSuccess: false,
+            isMockLocation: true,
+            errorMessage:
+                'Fake GPS / Mock Location detected. Please disable mock location apps to mark attendance.',
+          );
+        }
         return LocationResult(isSuccess: true, position: pos);
       } catch (_) {
         // Fallback to last known position if fresh fix timed out
         final lastKnown = await Geolocator.getLastKnownPosition();
         if (lastKnown != null) {
+          if (lastKnown.isMocked) {
+            return const LocationResult(
+              isSuccess: false,
+              isMockLocation: true,
+              errorMessage:
+                  'Fake GPS / Mock Location detected. Please disable mock location apps to mark attendance.',
+            );
+          }
           return LocationResult(isSuccess: true, position: lastKnown);
         }
         return const LocationResult(

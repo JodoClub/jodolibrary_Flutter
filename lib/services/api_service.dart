@@ -1063,6 +1063,30 @@ class ApiService {
     }
   }
 
+  /// Get permanent signed entrance Standee QR payload for printable library gate display
+  static Future<ApiResponse<Map<String, dynamic>>> getStandeeQr() async {
+    try {
+      final token = await AuthStorage.getToken();
+      final uri = Uri.parse('${ApiConfig.baseUrl}/owner/attendance/standee-qr');
+      final response = await _client
+          .get(uri, headers: _buildHeaders(token: token))
+          .timeout(_timeout);
+
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(success: true, data: json);
+      } else {
+        return ApiResponse(
+          success: false,
+          code: json['code'] as String?,
+          message: json['message']?.toString(),
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, message: _formatNetworkError(e));
+    }
+  }
+
   /// Generate dynamic rolling 2-minute attendance QR for library owner
   static Future<ApiResponse<Map<String, dynamic>>> generateDynamicAttendanceQr() async {
     try {
